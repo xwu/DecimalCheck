@@ -1,0 +1,11 @@
+.DS_Store
+/.build
+/Packages
+xcuserdata/
+DerivedData/
+.swiftpm/
+__pycache__/
+*.pyc
+/Corpora/cairo
+/Corpora/ibm
+/Corpora/intel
