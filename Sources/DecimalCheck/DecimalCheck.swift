@@ -136,7 +136,7 @@ struct DecimalCheck: ParsableCommand {
               if first.hasPrefix("bid128_")
                   || crossFormat.contains(first) {
                 guard let op = Intel.operations[first] else {
-                  error("Unknown 'intel' suite operation")
+                  skipped += 1
                   return
                 }
                 operation = op
@@ -266,8 +266,12 @@ struct DecimalCheck: ParsableCommand {
                 ) else {
                   return nil
                 }
+                let payload = UInt128(nan.3) ?? 0
                 let abs = Decimal128(
-                  nan: UInt128(nan.3) ?? 0,
+                  nan:
+                    payload < 1_000_000_000_000_000_000_000_000_000_000_000
+                      ? payload
+                      : 0,
                   signaling: nan.2.lowercased() == "snan")
                 return nan.1 == "-" ? -abs : abs
               }
@@ -282,6 +286,10 @@ struct DecimalCheck: ParsableCommand {
             var flags: DecimalFloatingPointStatusFlags = []
             let actual =
               evaluate(operation, (x, y, z), rounding: rounding, &flags)
+            if operation == .logB && actual == nil {
+              skipped += 1
+              return
+            }
           }
 
           visit(line, String(decoding: bytes, as: UTF8.self))

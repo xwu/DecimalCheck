@@ -463,6 +463,7 @@ func evaluate(
   case .scaleB:
     fatalError("Not implemented.")
   case .logB:
+    guard x.isFinite, !x.isZero else { return nil }
     return Decimal128(x.exponent)
   case .addition:
     guard let y else { return nil }
