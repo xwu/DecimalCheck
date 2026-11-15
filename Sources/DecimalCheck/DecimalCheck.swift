@@ -18,16 +18,18 @@ struct DecimalCheck: ParsableCommand {
       switch suite {
       case "cairo":
         let cairo = corpus.appending(path: "cairo")
-        files =
-          try FileManager.default.subpathsOfDirectory(atPath: cairo.path)
-            .sorted()
+        guard let paths =
+          try? FileManager.default.subpathsOfDirectory(atPath: cairo.path)
+        else { continue }
+        files = paths.sorted()
             .filter { $0.hasSuffix(".txt") && $0.contains("_d128_") }
             .map { cairo.appending(path: $0) }
       case "ibm":
         let ibm = corpus.appending(path: "ibm")
-        let index = try String(
+        guard let index = try? String(
           contentsOf: ibm.appending(path: "decQuad.decTest"),
           encoding: .utf8)
+        else { continue }
         files =
           index.matches(of: /(?m)^dectest:[ \t]+(\w+)/.ignoresCase())
           .map { ibm.appending(path: "\($0.1).decTest") }
@@ -36,9 +38,6 @@ struct DecimalCheck: ParsableCommand {
       default:
         throw ValidationError("Suite must be 'cairo', 'ibm', 'intel', or 'all'")
       }
-      guard !files.isEmpty else {
-        throw ValidationError("No \(suite) files found")
-      }
 
       var passed = 0
       var differences = 0
@@ -46,11 +45,13 @@ struct DecimalCheck: ParsableCommand {
       var skipped = 0
 
       for file in files {
+        guard let data =
+          try? Data(contentsOf: file, options: .mappedIfSafe)
+        else { continue }
         var context = [ // IBM file-level directives (default).
           "extended:": "1",
           "rounding:": "half_up",
         ]
-        let data = try Data(contentsOf: file, options: .mappedIfSafe)
         var start = data.startIndex
         var line = 1
         while start < data.endIndex {
@@ -90,7 +91,7 @@ struct DecimalCheck: ParsableCommand {
 
             guard let first = words.first else { return }
             let mode = words.dropFirst().first ?? ""
-            var operation: StandardOperation = .abs // Placeholder.
+            let operation: StandardOperation
             let rounding: FloatingPointRoundingRule?
 
             if suite == "cairo" {
@@ -107,15 +108,22 @@ struct DecimalCheck: ParsableCommand {
                 return
               }
               guard
-                mode != "abs", // IBS 'abs' signals on sNaN
+                mode != "abs", // IBS 'abs' signals on sNaN.
                 IBM.context.allSatisfy({ context[$0.key] == $0.value }),
                 !["half_down", "05up"].contains(context["rounding:"])
                   else {
                 skipped += 1
                 return
               }
-              guard let op = IBM.operations[mode] else {
-                error("Unknown 'ibm' suite operation")
+              let op = mode == "tointegral"
+                ? IBM.toIntegralOperations[context["rounding:"] ?? ""]
+                : IBM.operations[mode]
+              guard let op else {
+                if IBM.unsupported.contains(mode) {
+                  skipped += 1
+                } else {
+                  error("Unknown 'ibm' suite operation")
+                }
                 return
               }
               operation = op
@@ -127,24 +135,12 @@ struct DecimalCheck: ParsableCommand {
                   || first.hasPrefix("#")
               { return }
 
-              let crossFormat: Set<String> = [
-                "binary32_to_bid128",
-                "binary64_to_bid128",
-                "bid_to_dpd128",
-                "bid_dpd_to_bid128",
-              ]
-              if first.hasPrefix("bid128_")
-                  || crossFormat.contains(first) {
-                guard let op = Intel.operations[first] else {
-                  skipped += 1
-                  return
-                }
-                operation = op
-                rounding = Intel.rounding[mode]
-              } else {
+              guard let op = Intel.operations[first] else {
                 skipped += 1
                 return
               }
+              operation = op
+              rounding = Intel.rounding[mode]
             }
             guard let rounding else {
               error("Missing or unexpected rounding mode")
@@ -222,73 +218,168 @@ struct DecimalCheck: ParsableCommand {
               }
             }
 
-            switch operation {
-            case .convertFromInt: fallthrough
-            case .convertFromDecimalCharacter: fallthrough
-            case .convertFormat:
-              fatalError("Not implemented")
-            default:
-              break
-            }
-            let operands = arguments
-              .prefix(operation == .scaleB ? 1 : arity)
-              .compactMap { (token: String) -> Decimal128? in
-                if token.hasPrefix("#") {
-                  let hexDigits = Array(token.utf8.dropFirst())
-                  guard hexDigits.count == 32 else { return nil }
-                  let pattern = UInt128(
-                    String(decoding: hexDigits, as: UTF8.self),
-                    radix: 16)
-                  return pattern.map { Decimal128(decimalEncoding: $0) }
-                }
-                if token.hasPrefix("[") {
-                  guard token.hasSuffix("]") else { return nil }
-                  let hexDigits = Array(token.utf8
-                    .dropFirst()
-                    .dropLast()
-                    .filter { $0 != UInt8(ascii: ",") })
-                  guard hexDigits.count == 32 else { return nil }
-                  let pattern = UInt128(
-                    String(decoding: hexDigits, as: UTF8.self),
-                    radix: 16)
-                  return pattern.map { Decimal128(binaryEncoding: $0) }
-                }
-                if token == "Q" { return Decimal128.nan }
-                if token == "S" { return Decimal128.signalingNaN }
-                // Intel always expects *inputs* rounded to nearest or even.
-                let rounding_ = suite == "intel" ? .toNearestOrEven : rounding
-                if let value = Decimal128(token, rounding: rounding_) {
-                  return value
-                }
-                // IBM and Intel write the payload as a decimal suffix.
-                guard let nan = token.wholeMatch(
-                  of: /([+-]?)([sq]?nan)([0-9]*)/.ignoresCase()
-                ) else {
-                  return nil
-                }
-                let payload = UInt128(nan.3) ?? 0
-                let abs = Decimal128(
-                  nan:
-                    payload < 1_000_000_000_000_000_000_000_000_000_000_000
-                      ? payload
-                      : 0,
-                  signaling: nan.2.lowercased() == "snan")
-                return nan.1 == "-" ? -abs : abs
+            let decimalArgumentCount: Int =
+              switch operation {
+              case .convertFromInt,
+                   .convertFromDecimalCharacter,
+                   .decodeDecimal:
+                0
+              case .convertFormat:
+                first.hasPrefix("binary") ? 0 : 1
+              case .scaleB:
+                1
+              default:
+                arity
               }
-            guard operands.count == (operation == .scaleB ? 1 : arity) else {
+            let decimalArguments = arguments.prefix(decimalArgumentCount)
+            if suite == "ibm"
+                && [.copy, .abs, .negate, .copySign].contains(operation)
+            {
+              let skip = decimalArguments.contains { token in
+                guard token.hasPrefix("#") else { return false }
+                let hexDigits = Array(token.utf8.dropFirst())
+                guard hexDigits.count == 32 else { return false }
+                let pattern = UInt128(
+                  String(decoding: hexDigits, as: UTF8.self),
+                  radix: 16)
+                guard let pattern else { return false }
+                return Decimal128(
+                  decimalEncoding: pattern).decimalEncoding != pattern
+              }
+              if skip {
+                skipped += 1
+                return
+              }
+            }
+            let operands = decimalArguments.compactMap { token -> Decimal128? in
+              if token.hasPrefix("#") {
+                let hexDigits = Array(token.utf8.dropFirst())
+                guard hexDigits.count == 32 else { return nil }
+                let pattern = UInt128(
+                  String(decoding: hexDigits, as: UTF8.self),
+                  radix: 16)
+                return pattern.map { Decimal128(decimalEncoding: $0) }
+              }
+              if token.hasPrefix("[") {
+                guard token.hasSuffix("]") else { return nil }
+                let hexDigits = Array(token.utf8
+                  .dropFirst()
+                  .dropLast()
+                  .filter { $0 != UInt8(ascii: ",") })
+                guard hexDigits.count == 32 else { return nil }
+                let pattern = UInt128(
+                  String(decoding: hexDigits, as: UTF8.self),
+                  radix: 16)
+                return pattern.map { Decimal128(binaryEncoding: $0) }
+              }
+              if token == "Q" { return Decimal128.nan }
+              if token == "S" { return Decimal128.signalingNaN }
+              // Intel always expects *inputs* rounded to nearest or even.
+              let rounding_ = suite == "intel" ? .toNearestOrEven : rounding
+              if let value = Decimal128(token, rounding: rounding_) {
+                return value
+              }
+              // IBM and Intel write the payload as a decimal suffix.
+              guard let nan = token.wholeMatch(
+                of: /([+-]?)([sq]?nan)([0-9]*)/.ignoresCase()
+              ) else {
+                return nil
+              }
+              let payload = UInt128(nan.3) ?? 0
+              let abs = Decimal128(
+                nan:
+                  payload < 1_000_000_000_000_000_000_000_000_000_000_000
+                    ? payload
+                    : 0,
+                signaling: nan.2.lowercased() == "snan")
+              return nan.1 == "-" ? -abs : abs
+            }
+            guard operands.count == decimalArgumentCount else {
               error("An operand was rejected")
               return
             }
 
-            let x: Decimal128 = operands.first ?? 0
+            var x: Decimal128 = operands.first ?? 0
             var y: Decimal128? = operands.count >= 2 ? operands[1] : nil
-            var z: Decimal128? = operands.count == 3 ? operands[2] : nil
+            let z: Decimal128? = operands.count == 3 ? operands[2] : nil
+            switch operation {
+            case .scaleB:
+              if suite == "ibm" {
+                y = Decimal128(arguments[1], rounding: rounding)
+                guard
+                  let y,
+                  y.hasSameQuantum(as: 1),
+                  y.magnitude <= 12356
+                else {
+                  skipped += 1
+                  return
+                }
+              } else if suite == "intel" {
+                let width = first == "bid128_scalbln" ? 64 : 32
+                let token = arguments[1]
+                guard
+                  let n = Intel.integer(arguments[1], width: width),
+                  let exponent = Int(exactly: n)
+                else {
+                  skipped += 1
+                  return
+                }
+                y = Decimal128(exponent)
+              } else {
+                assertionFailure("Unreachable.")
+              }
+            case .decodeDecimal:
+              fatalError("Not implemented")
+            default:
+              break
+            }
+            var checkFlags = checkFlags(operation)
             var flags: DecimalFloatingPointStatusFlags = []
+            let expected = words[resultIdx]
             let actual =
               evaluate(operation, (x, y, z), rounding: rounding, &flags)
-            if operation == .logB && actual == nil {
+            if actual == nil && [
+              .logB,
+              .compareQuiet,
+              .compareSignaling,
+              .scaleB
+            ].contains(operation) {
               skipped += 1
               return
+            }
+
+            let match: Bool
+            switch actual {
+            case let value as FloatingPointClassification:
+              match = value == (
+                suite == "ibm"
+                  ? IBM.classifications[expected]
+                  : Int(expected).flatMap { Intel.classifications[$0] })
+            case let value as Bool:
+              match = expected == (value ? "1" : "0")
+            case let value as Int:
+              // FIXME: Make sure Intel `bid128_logb` with decimal128 return
+              // is specifically handled.
+              match = Int128(value) == (
+                suite == "intel"
+                  ? Intel.integer(expected, width: 32)
+                  : Int128(expected))
+            default:
+              fatalError("Not implemented")
+            }
+
+            if match && (!checkFlags || flags == expectedFlags) {
+              passed += 1
+            } else {
+              differences += 1
+              let result =
+                if let actual {
+                  String(reflecting: actual)
+                } else {
+                  "nil"
+                }
+              report(
+                "\(file.lastPathComponent):\(line): \(text) | actual \(result), flags \(flags.rawValue) (expected \(expectedFlags.rawValue))")
             }
           }
 

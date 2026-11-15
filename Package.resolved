@@ -1,5 +1,5 @@
 {
-  "originHash" : "0e2fac05e26a38cc674fe8a7e2aeabc7cf508f7a778a4d9064480160e899086b",
+  "originHash" : "c57666c22b75fc36992f7c5acdce2f29fb676a16f237e9a4ef4c2794a0264d25",
   "pins" : [
     {
       "identity" : "decimalannex",
@@ -7,7 +7,7 @@
       "location" : "https://github.com/xwu/DecimalAnnex.git",
       "state" : {
         "branch" : "main",
-        "revision" : "567027bf2094d78625c1bbcce2fdc56e07e68a40"
+        "revision" : "00a3cecfaf78898570f6d9b8867aa60ac7861e66"
       }
     },
     {

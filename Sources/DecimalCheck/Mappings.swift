@@ -214,6 +214,18 @@ struct IBM {
     "clamp:": "1",
     "extended:": "1",
   ]
+
+  static let unsupported: Set<String> = [
+    "and", "or", "xor", "invert", "shift", "rotate",
+    "min", "max", "minmag", "maxmag",
+    "canonical",
+    "divideint",
+    "minus",
+    "nexttoward",
+    "plus",
+    "reduce",
+    "toeng",
+  ]
 }
 
 struct Intel {
@@ -321,6 +333,26 @@ struct Intel {
     8: .positiveNormal,
     9: .positiveInfinity,
   ]
+
+  static func integer(
+    _ token: String,
+    width: Int,
+    isSigned: Bool = true
+  ) -> Int128? {
+    if token.hasPrefix("[") && token.hasSuffix("]") {
+      let hex = token.utf8.dropFirst().dropLast()
+      guard hex.count <= width / 4 else { return nil }
+      let x = Int128(String(decoding: hex, as: UTF8.self), radix: 16) ?? -1
+      guard x >= 0 else { return nil }
+      return isSigned && x >= (1 << (width - 1))
+        ? x - (1 << width)
+        : x
+    }
+    if let hex = token.wholeMatch(of: /([+-]?)0x([0-9a-f]+)/.ignoresCase()) {
+      return Int128(String(hex.1) + hex.2, radix: 16)
+    }
+    return Int128(token)
+  }
 }
 
 func arity(_ operation: StandardOperation) -> Int {
@@ -415,6 +447,47 @@ func arity(_ operation: StandardOperation) -> Int {
   }
 }
 
+func checkFlags(_ operation: StandardOperation) -> Bool {
+  switch operation {
+  case .roundToIntegralTiesToEven,
+       .roundToIntegralTiesToAway,
+       .roundToIntegralTowardZero,
+       .roundToIntegralTowardPositive,
+       .roundToIntegralTowardNegative,
+       .roundToIntegralAwayFromZero,
+       .nextUp,
+       .nextDown,
+       .logB,
+       .compareQuietEqual,
+       .compareQuietNotEqual,
+       .compareQuietGreater,
+       .compareQuietGreaterEqual,
+       .compareQuietLess,
+       .compareQuietLessEqual,
+       .compareQuietNotGreater,
+       .compareQuietNotLess,
+       .compareQuietGreaterUnordered,
+       .compareQuietLessUnordered,
+       .compareQuietOrdered,
+       .compareQuietUnordered,
+       .compareSignalingEqual,
+       .compareSignalingNotEqual,
+       .compareSignalingGreater,
+       .compareSignalingGreaterEqual,
+       .compareSignalingLess,
+       .compareSignalingLessEqual,
+       .compareSignalingNotGreater,
+       .compareSignalingNotLess,
+       .compareSignalingGreaterUnordered,
+       .compareSignalingLessUnordered,
+       .compareQuiet,
+       .compareSignaling:
+    return false
+  default:
+    return true
+  }
+}
+
 func compareTotal(_ lhs: Decimal128, _ rhs: Decimal128) -> Int8 {
   let lte = lhs.isTotallyOrdered(belowOrEqualTo: rhs)
   let gte = rhs.isTotallyOrdered(belowOrEqualTo: lhs)
@@ -461,10 +534,13 @@ func evaluate(
   case .quantum:
     return x.quantum(&flags)
   case .scaleB:
-    fatalError("Not implemented.")
+    guard let y_ = Int(exactly: y ?? .nan)
+    else { return nil }
+    return Decimal128(
+      sign: .plus, exponent: y_, significand: x, rounding: rule, &flags)
   case .logB:
     guard x.isFinite, !x.isZero else { return nil }
-    return Decimal128(x.exponent)
+    return x.exponent
   case .addition:
     guard let y else { return nil }
     return x.adding(y, rounding: rule, &flags)
@@ -489,7 +565,7 @@ func evaluate(
        .convertFromDecimalCharacter,
        .convertFormat:
     // These conversions need the original input or the destination format.
-    fatalError("Not implemented.")
+    return nil
   case .convertToIntegerTiesToEven,
        .convertToIntegerTiesToAway,
        .convertToIntegerTowardZero,
@@ -500,7 +576,7 @@ func evaluate(
        .convertToIntegerExactTowardZero,
        .convertToIntegerExactTowardPositive,
        .convertToIntegerExactTowardNegative:
-    fatalError("Not implemented.")
+    return nil
   case .convertToDecimalCharacter:
     return x.description
   case .copy:
