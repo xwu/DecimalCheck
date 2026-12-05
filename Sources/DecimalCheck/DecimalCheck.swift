@@ -236,13 +236,10 @@ struct DecimalCheck: ParsableCommand {
                 && [.copy, .abs, .negate, .copySign].contains(operation)
             {
               let skip = decimalArguments.contains { token in
-                guard token.hasPrefix("#") else { return false }
-                let hexDigits = Array(token.utf8.dropFirst())
-                guard hexDigits.count == 32 else { return false }
-                let pattern = UInt128(
-                  String(decoding: hexDigits, as: UTF8.self),
-                  radix: 16)
-                guard let pattern else { return false }
+                guard
+                  token.unicodeScalars.first == "#",
+                  let pattern = IBM.bitPattern(token)
+                else { return false }
                 return Decimal128(
                   decimalEncoding: pattern).decimalEncoding != pattern
               }
@@ -252,25 +249,15 @@ struct DecimalCheck: ParsableCommand {
               }
             }
             let operands = decimalArguments.compactMap { token -> Decimal128? in
-              if token.hasPrefix("#") {
-                let hexDigits = Array(token.utf8.dropFirst())
-                guard hexDigits.count == 32 else { return nil }
-                let pattern = UInt128(
-                  String(decoding: hexDigits, as: UTF8.self),
-                  radix: 16)
-                return pattern.map { Decimal128(decimalEncoding: $0) }
-              }
-              if token.hasPrefix("[") {
-                guard token.hasSuffix("]") else { return nil }
-                let hexDigits = Array(token.utf8
-                  .dropFirst()
-                  .dropLast()
-                  .filter { $0 != UInt8(ascii: ",") })
-                guard hexDigits.count == 32 else { return nil }
-                let pattern = UInt128(
-                  String(decoding: hexDigits, as: UTF8.self),
-                  radix: 16)
-                return pattern.map { Decimal128(binaryEncoding: $0) }
+              switch (suite, token.unicodeScalars.first) {
+              case ("ibm", "#"):
+                return IBM.bitPattern(token)
+                  .map { Decimal128(decimalEncoding: $0) }
+              case ("intel", "["):
+                return Intel.bitPattern(token)
+                  .map { Decimal128(binaryEncoding: $0) }
+              default:
+                break
               }
               if token == "Q" { return Decimal128.nan }
               if token == "S" { return Decimal128.signalingNaN }
@@ -350,6 +337,102 @@ struct DecimalCheck: ParsableCommand {
 
             let match: Bool
             switch actual {
+            case let value as Decimal128:
+              let scalars = expected.unicodeScalars
+              let leading = scalars.first
+              let sign: FloatingPointSign = leading == "-" ? .minus : .plus
+              let exactNaN = [
+                .copy, .abs, .negate, .copySign,
+                .convertFormat, .convertFromDecimalCharacter, .decodeDecimal,
+              ].contains(operation)
+
+              let pattern: UInt128? =
+                switch (suite, leading) {
+                case ("ibm", "#"): IBM.bitPattern(expected)
+                case ("intel", "["): Intel.bitPattern(expected)
+                default: nil
+                }
+              if let pattern {
+                let bits = suite == "ibm"
+                  ? value.decimalEncoding : value.binaryEncoding
+                match = bits == pattern
+                  || (value.isNaN && !exactNaN
+                    && (bits ^ (1 << 127)) == pattern)
+                break
+              }
+              if !value.isCanonical {
+                match = false
+              } else if !value.isFinite {
+                guard scalars.allSatisfy(\.isASCII) else {
+                  match = false
+                  break
+                }
+                if value.isInfinite {
+                  let inf = /[+-]?inf(?:inity)?/.ignoresCase()
+                    .matchingSemantics(.unicodeScalar)
+                  match = value.sign == sign
+                    && expected.wholeMatch(of: inf) != nil
+                  break
+                }
+                if scalars.elementsEqual(["Q"]) {
+                  match = !value.isSignalingNaN
+                  break
+                }
+                let nan = /[+-]?(?:(s)|q)?nan([0-9]*)/.ignoresCase()
+                  .matchingSemantics(.unicodeScalar)
+                guard
+                  let m = expected.wholeMatch(of: nan),
+                  value.isSignalingNaN == (m.1 != nil),
+                  let payload = m.2.isEmpty ? 0 : UInt128(m.2)
+                else {
+                  match = false
+                  break
+                }
+                let mask: UInt128 = (1 << 110) - 1
+                let actualPayload = value.bitPattern & mask
+                if exactNaN {
+                  match = actualPayload == payload && value.sign == sign
+                } else {
+                  // The corpus may have selected a different NaN operand.
+                  let payloads =
+                    operands.lazy.filter(\.isNaN)
+                      .map { $0.bitPattern & mask }
+                  match = payload == 0 || actualPayload == payload
+                    || (payloads.contains(actualPayload)
+                      && payloads.contains(payload))
+                }
+              } else {
+                let magnitude = scalars.dropFirst(
+                  leading == "-" || leading == "+" ? 1 : 0)
+                let parts = magnitude.split(
+                  maxSplits: 1,
+                  omittingEmptySubsequences: false
+                ) { $0 == "e" || $0 == "E" }
+                let significand = parts[0].split(
+                  separator: ".",
+                  maxSplits: 1,
+                  omittingEmptySubsequences: false)
+
+                var digits = significand[0]
+                if significand.count == 2 {
+                  digits.append(contentsOf: significand[1])
+                }
+                guard
+                  (digits.allSatisfy { ("0"..."9").contains($0) }),
+                  let c = UInt128(Substring(digits)),
+                  let e = parts.count == 1 ? 0 : Int(Substring(parts[1]))
+                else {
+                  match = false
+                  break
+                }
+                let (quantum, overflow) =
+                  e.subtractingReportingOverflow(
+                    significand.count == 2 ? significand[1].count : 0)
+                match = !overflow
+                  && Int(value.exponentBitPattern) - 6176 == quantum
+                  && value.significandBitPattern == c
+                  && value.sign == sign
+              }
             case let value as FloatingPointClassification:
               match = value == (
                 suite == "ibm"

@@ -226,6 +226,13 @@ struct IBM {
     "reduce",
     "toeng",
   ]
+
+  static func bitPattern(_ token: String) -> UInt128? {
+    guard let match = token.wholeMatch(
+      of: /#([0-9a-fA-F]{32})/.matchingSemantics(.unicodeScalar)
+    ) else { return nil }
+    return UInt128(match.1, radix: 16)
+  }
 }
 
 struct Intel {
@@ -333,6 +340,14 @@ struct Intel {
     8: .positiveNormal,
     9: .positiveInfinity,
   ]
+
+  static func bitPattern(_ token: String) -> UInt128? {
+    guard let match = token.wholeMatch(
+      of: /\[([0-9a-fA-F]{16}),?([0-9a-fA-F]{16})\]/
+        .matchingSemantics(.unicodeScalar)
+    ) else { return nil }
+    return UInt128(match.1 + match.2, radix: 16)
+  }
 
   static func integer(
     _ token: String,
