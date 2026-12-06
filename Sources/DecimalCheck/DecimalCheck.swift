@@ -91,6 +91,7 @@ struct DecimalCheck: ParsableCommand {
 
             guard let first = words.first else { return }
             let mode = words.dropFirst().first ?? ""
+            var integerType: Intel.IntegerType?
             let operation: StandardOperation
             let rounding: FloatingPointRoundingRule?
 
@@ -135,11 +136,21 @@ struct DecimalCheck: ParsableCommand {
                   || first.hasPrefix("#")
               { return }
 
-              guard let op = Intel.operations[first] else {
+              if let op = Intel.operations[first] {
+                operation = op
+              } else if first == "bid128_lrint" || first == "bid128_llrint" {
+                guard let op = Intel.exactIntegerOperations[mode] else {
+                  error("Missing or unexpected rounding mode")
+                  return
+                }
+                operation = op
+              } else if let (op, type) = Intel.integerConversions[first] {
+                operation = op
+                integerType = type
+              } else {
                 skipped += 1
                 return
               }
-              operation = op
               rounding = Intel.rounding[mode]
             }
             guard let rounding else {
@@ -170,6 +181,22 @@ struct DecimalCheck: ParsableCommand {
               return
             }
             let conditions = words.dropFirst(resultIdx + 1)
+            if suite == "intel" {
+              switch first {
+              case "bid128_lrint", "bid128_lround":
+                switch conditions.dropFirst().first {
+                case "longintsize=32": integerType = Int32.self
+                case "longintsize=64": integerType = Int64.self
+                default:
+                  error("Missing or unexpected 'intel' longintsize")
+                  return
+                }
+              case "bid128_llrint", "bid128_llround":
+                integerType = Int64.self
+              default:
+                break
+              }
+            }
             if (operation == .remainder || operation == .truncatingRemainder)
                 && conditions.contains("Division_impossible")
             {
@@ -335,6 +362,29 @@ struct DecimalCheck: ParsableCommand {
             var checkFlags = checkFlags(operation)
             var flags: DecimalFloatingPointStatusFlags = []
             let expected = words[resultIdx]
+
+            func integer(
+              rounding rule: FloatingPointRoundingRule,
+              exact: Bool = false
+            ) -> Int128 {
+              guard let type = integerType else {
+                preconditionFailure("Missing integer destination.")
+              }
+              var roundingFlags: DecimalFloatingPointStatusFlags = []
+              let rounded = exact
+                ? x.rounded(rule, &roundingFlags)
+                : x.rounded(rule)
+              guard let value = type.init(exactly: rounded) else {
+                flags.insert(.invalid)
+                // Manufacture the failure result expected by Intel.
+                let highBit = Int128(1) << (type.bitWidth - 1)
+                return type.isSigned ? -highBit : highBit
+              }
+              flags.formUnion(roundingFlags)
+              let result = rule == .towardZero ? type.init(x) : value
+              return Int128(result)
+            }
+
             let actual: Any?
             switch operation {
             case .convertFromInt:
@@ -355,6 +405,27 @@ struct DecimalCheck: ParsableCommand {
                 return
               }
               actual = Decimal128(value, rounding: rounding, &flags)
+
+            case .convertToIntegerTiesToEven:
+              actual = integer(rounding: .toNearestOrEven)
+            case .convertToIntegerTiesToAway:
+              actual = integer(rounding: .toNearestOrAwayFromZero)
+            case .convertToIntegerTowardZero:
+              actual = integer(rounding: .towardZero)
+            case .convertToIntegerTowardPositive:
+              actual = integer(rounding: .up)
+            case .convertToIntegerTowardNegative:
+              actual = integer(rounding: .down)
+            case .convertToIntegerExactTiesToEven:
+              actual = integer(rounding: .toNearestOrEven, exact: true)
+            case .convertToIntegerExactTiesToAway:
+              actual = integer(rounding: .toNearestOrAwayFromZero, exact: true)
+            case .convertToIntegerExactTowardZero:
+              actual = integer(rounding: .towardZero, exact: true)
+            case .convertToIntegerExactTowardPositive:
+              actual = integer(rounding: .up, exact: true)
+            case .convertToIntegerExactTowardNegative:
+              actual = integer(rounding: .down, exact: true)
 
             case .convertFromDecimalCharacter:
               let token = arguments[0]
@@ -525,6 +596,19 @@ struct DecimalCheck: ParsableCommand {
                   : Int(expected).flatMap { Intel.classifications[$0] })
             case let value as Bool:
               match = expected == (value ? "1" : "0")
+            case let value as Int128:
+              guard let type = integerType, let n = Int128(expected) else {
+                match = false
+                break
+              }
+              if !type.isSigned && n < 0 {
+                // Sign-extend the result from the destination's width.
+                let shift = Int128.bitWidth - type.bitWidth
+                let signedValue = (value << shift) >> shift
+                match = n == signedValue
+              } else {
+                match = n == value
+              }
             case let value as Int8:
               var parseFlags: DecimalFloatingPointStatusFlags = []
               let decimal: Decimal128? =

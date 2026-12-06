@@ -261,6 +261,8 @@ struct Intel {
     "bid128_round_integral_zero": .roundToIntegralTowardZero,
     "bid128_round_integral_positive": .roundToIntegralTowardPositive,
     "bid128_round_integral_negative": .roundToIntegralTowardNegative,
+    "bid128_lround": .convertToIntegerTiesToAway,
+    "bid128_llround": .convertToIntegerTiesToAway,
     "bid128_from_string": .convertFromDecimalCharacter,
     "bid128_from_int32": .convertFromInt,
     "bid128_from_int64": .convertFromInt,
@@ -309,6 +311,48 @@ struct Intel {
     "bid128_signaling_not_less": .compareSignalingNotLess,
     "bid128_signaling_greater_unordered": .compareSignalingGreaterUnordered,
     "bid128_signaling_less_unordered": .compareSignalingLessUnordered,
+  ]
+
+  typealias IntegerType = any (FixedWidthInteger & Sendable).Type
+
+  static let integerConversions: [String: (StandardOperation, IntegerType)] = {
+    let types: [String: IntegerType] = [
+      "int8":    Int8.self,
+      "int16":   Int16.self,
+      "int32":   Int32.self,
+      "int64":   Int64.self,
+      "uint8":   UInt8.self,
+      "uint16":  UInt16.self,
+      "uint32":  UInt32.self,
+      "uint64":  UInt64.self,
+    ]
+    let operations: [String: StandardOperation] = [
+      "rnint":   .convertToIntegerTiesToEven,
+      "rninta":  .convertToIntegerTiesToAway,
+      "int":     .convertToIntegerTowardZero,
+      "ceil":    .convertToIntegerTowardPositive,
+      "floor":   .convertToIntegerTowardNegative,
+      "xrnint":  .convertToIntegerExactTiesToEven,
+      "xrninta": .convertToIntegerExactTiesToAway,
+      "xint":    .convertToIntegerExactTowardZero,
+      "xceil":   .convertToIntegerExactTowardPositive,
+      "xfloor":  .convertToIntegerExactTowardNegative,
+    ]
+    var result: [String: (StandardOperation, IntegerType)] = [:]
+    for (name, type) in types {
+      for (suffix, op) in operations {
+        result["bid128_to_\(name)_\(suffix)"] = (op, type)
+      }
+    }
+    return result
+  }()
+
+  static let exactIntegerOperations: [String: StandardOperation] = [
+    "0": .convertToIntegerExactTiesToEven,
+    "1": .convertToIntegerExactTowardNegative,
+    "2": .convertToIntegerExactTowardPositive,
+    "3": .convertToIntegerExactTowardZero,
+    "4": .convertToIntegerExactTiesToAway,
   ]
 
   static let rounding: [String: FloatingPointRoundingRule] = [
