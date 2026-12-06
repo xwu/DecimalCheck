@@ -439,6 +439,11 @@ struct DecimalCheck: ParsableCommand {
                 actual = Decimal128(token, rounding: rounding, &flags)
               }
 
+            case .convertToDecimalCharacter where suite == "intel":
+              // Intel reparses the formatted result before comparing it.
+              actual =
+                Decimal128(x.debugDescription, rounding: rounding, &flags)
+
             case .convertFormat where first.hasPrefix("binary"):
               let token = arguments[0]
               let isPattern = token.unicodeScalars.first == "["
@@ -497,6 +502,7 @@ struct DecimalCheck: ParsableCommand {
                 evaluate(operation, (x, y, z), rounding: rounding, &flags)
             }
             if actual == nil && [
+              .quantumExponent,
               .logB,
               .compareQuiet,
               .compareSignaling,
@@ -510,6 +516,8 @@ struct DecimalCheck: ParsableCommand {
             switch actual {
             case nil where operation == .convertFromDecimalCharacter:
               match = expectedSyntaxError
+            case nil where operation == .convertToDecimalCharacter:
+              fallthrough
             case _ where expectedSyntaxError:
               match = false
             case let value as Decimal128:
@@ -518,7 +526,10 @@ struct DecimalCheck: ParsableCommand {
               let sign: FloatingPointSign = leading == "-" ? .minus : .plus
               let exactNaN = [
                 .copy, .abs, .negate, .copySign,
-                .convertFormat, .convertFromDecimalCharacter, .decodeDecimal,
+                .convertFormat,
+                .convertFromDecimalCharacter,
+                .convertToDecimalCharacter,
+                .decodeDecimal,
               ].contains(operation)
 
               let pattern: UInt128? =
@@ -674,11 +685,11 @@ struct DecimalCheck: ParsableCommand {
                   }
                 match = parseFlags.isEmpty
                   && decimal.flatMap(Int.init(exactly:)) == value
+              } else if suite == "intel" {
+                let width = first == "bid128_llquantexp" ? 64 : 32
+                match = Int128(value) == Intel.integer(expected, width: width)
               } else {
-                match =
-                  suite == "intel"
-                    ? Int128(value) == Intel.integer(expected, width: 32)
-                    : Int128(value) == Int128(expected)
+                match = Int128(value) == Int128(expected)
               }
             default:
               fatalError("Not implemented")

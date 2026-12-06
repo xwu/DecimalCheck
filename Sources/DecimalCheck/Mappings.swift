@@ -16,6 +16,7 @@ enum StandardOperation {
   case truncatingRemainder // Non-standard.
   case quantize
   case quantum
+  case quantumExponent // Non-standard.
   case scaleB
   case logB
 
@@ -249,6 +250,8 @@ struct Intel {
     "bid128_rem": .remainder,
     "bid128_quantize": .quantize,
     "bid128_quantum": .quantum,
+    "bid128_quantexp": .quantumExponent,
+    "bid128_llquantexp": .quantumExponent,
     "bid128_nextup": .nextUp,
     "bid128_nextdown": .nextDown,
     "bid128_scalbn": .scaleB,
@@ -266,6 +269,7 @@ struct Intel {
     "bid128_lround": .convertToIntegerTiesToAway,
     "bid128_llround": .convertToIntegerTiesToAway,
     "bid128_from_string": .convertFromDecimalCharacter,
+    "bid128_to_string": .convertToDecimalCharacter,
     "bid128_from_int32": .convertFromInt,
     "bid128_from_int64": .convertFromInt,
     "bid128_from_uint32": .convertFromInt,
@@ -294,6 +298,7 @@ struct Intel {
     "bid128_isNaN": .isNaN,
     "bid128_isSignaling": .isSignaling,
     "bid128_isCanonical": .isCanonical,
+    "bid128_radix": .radix,
     "bid128_sameQuantum": .sameQuantum,
     "bid128_totalOrder": .totalOrder,
     "bid128_totalOrderMag": .totalOrderMag,
@@ -450,6 +455,7 @@ func arity(_ operation: StandardOperation) -> Int {
        .nextUp,
        .nextDown,
        .quantum,
+       .quantumExponent,
        .logB,
        .squareRoot,
        .convertFromInt,
@@ -619,6 +625,9 @@ func evaluate(
     return x.quantized(by: y, rounding: rule, &flags)
   case .quantum:
     return x.quantum(&flags)
+  case .quantumExponent:
+    guard x.isFinite else { return nil }
+    return x.quantum(&flags).exponent
   case .scaleB:
     guard let y_ = Int(exactly: y ?? .nan)
     else { return nil }
