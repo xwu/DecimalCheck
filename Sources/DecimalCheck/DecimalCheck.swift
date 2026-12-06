@@ -613,6 +613,9 @@ struct DecimalCheck: ParsableCommand {
             case let value as UInt64:
               match = value == Intel.bitPattern(expected, as: UInt64.self)
             case let value as UInt128 where
+                suite == "ibm" && operation == .encodeDecimal:
+              match = x.isCanonical && value == IBM.bitPattern(expected)
+            case let value as UInt128 where
                 operation == .convertFormat || operation == .encodeDecimal:
               match =
                 value == (first == "bid128_to_binary80"

@@ -8,6 +8,7 @@ enum StandardOperation {
   case roundToIntegralTowardPositive
   case roundToIntegralTowardNegative
   case roundToIntegralAwayFromZero // Non-standard.
+  case roundToIntegral // Non-standard.
   case roundToIntegralExact
   case nextUp
   case nextDown
@@ -151,6 +152,7 @@ struct IBM {
     "copyabs": .abs,
     "copynegate": .negate,
     "copysign": .copySign,
+    "canonical": .encodeDecimal, // The input is actually canonicalized on *decoding*.
     "class": .class,
     "compare": .compareQuiet,
     "comparesig": .compareSignaling,
@@ -218,7 +220,6 @@ struct IBM {
   static let unsupported: Set<String> = [
     "and", "or", "xor", "invert", "shift", "rotate",
     "min", "max", "minmag", "maxmag",
-    "canonical",
     "divideint",
     "minus",
     "nexttoward",
@@ -255,6 +256,7 @@ struct Intel {
     "bid128_ldexp": .scaleB,
     "bid128_logb": .logB,
     "bid128_ilogb": .logB,
+    "bid128_nearbyint": .roundToIntegral,
     "bid128_round_integral_exact": .roundToIntegralExact,
     "bid128_round_integral_nearest_even": .roundToIntegralTiesToEven,
     "bid128_round_integral_nearest_away": .roundToIntegralTiesToAway,
@@ -443,6 +445,7 @@ func arity(_ operation: StandardOperation) -> Int {
        .roundToIntegralTowardPositive,
        .roundToIntegralTowardNegative,
        .roundToIntegralAwayFromZero,
+       .roundToIntegral,
        .roundToIntegralExact,
        .nextUp,
        .nextDown,
@@ -535,6 +538,7 @@ func checkFlags(_ operation: StandardOperation) -> Bool {
        .roundToIntegralTowardPositive,
        .roundToIntegralTowardNegative,
        .roundToIntegralAwayFromZero,
+       .roundToIntegral,
        .nextUp,
        .nextDown,
        .logB,
@@ -596,6 +600,8 @@ func evaluate(
     return x.rounded(.down)
   case .roundToIntegralAwayFromZero:
     return x.rounded(.awayFromZero)
+  case .roundToIntegral:
+    return x.rounded(rule)
   case .roundToIntegralExact:
     return x.rounded(rule, &flags)
   case .nextUp:
