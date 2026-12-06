@@ -177,6 +177,7 @@ struct DecimalCheck: ParsableCommand {
               return
             }
 
+            var expectedSyntaxError = false
             var expectedFlags: DecimalFloatingPointStatusFlags
             if suite == "cairo" {
               guard conditions.count <= 1 else {
@@ -196,7 +197,14 @@ struct DecimalCheck: ParsableCommand {
             } else if suite == "ibm" {
               expectedFlags = []
               for condition in conditions {
-                guard let flag = IBM.flags[condition.lowercased()] else {
+                let condition = condition.lowercased()
+                if operation == .convertFromDecimalCharacter
+                  && condition == "conversion_syntax"
+                {
+                  expectedSyntaxError = true
+                  continue
+                }
+                guard let flag = IBM.flags[condition] else {
                   error("Unknown status flag")
                   return
                 }
@@ -316,15 +324,82 @@ struct DecimalCheck: ParsableCommand {
                 assertionFailure("Unreachable.")
               }
             case .decodeDecimal:
-              fatalError("Not implemented")
+              guard let pattern = Intel.bitPattern(arguments[0]) else {
+                error("Invalid bit pattern")
+                return
+              }
+              x.bitPattern = pattern
             default:
               break
             }
             var checkFlags = checkFlags(operation)
             var flags: DecimalFloatingPointStatusFlags = []
             let expected = words[resultIdx]
-            let actual =
-              evaluate(operation, (x, y, z), rounding: rounding, &flags)
+            let actual: Any?
+            switch operation {
+            case .convertFromInt:
+              let type: any FixedWidthInteger.Type =
+                switch first {
+                case "bid128_from_int32": Int32.self
+                case "bid128_from_int64": Int64.self
+                case "bid128_from_uint32": UInt32.self
+                case "bid128_from_uint64": UInt64.self
+                default: preconditionFailure("Unreachable.")
+                }
+              guard
+                let n = Intel.integer(
+                  arguments[0], width: type.bitWidth, isSigned: type.isSigned),
+                let value = type.init(exactly: n)
+              else {
+                error("Invalid integer operand")
+                return
+              }
+              actual = Decimal128(value, rounding: rounding, &flags)
+
+            case .convertFromDecimalCharacter:
+              let token = arguments[0]
+              if suite == "ibm" && token.unicodeScalars.first == "#" {
+                guard let pattern = IBM.bitPattern(token) else {
+                  error("Invalid bit pattern")
+                  return
+                }
+                actual = Decimal128(decimalEncoding: pattern)
+              } else {
+                actual = Decimal128(token, rounding: rounding, &flags)
+              }
+
+            case .convertFormat where first.hasPrefix("binary"):
+              let token = arguments[0]
+              let binary32 = first == "binary32_to_bid128"
+              let source: (any BinaryFloatingPoint)?
+              if token.unicodeScalars.first == "[" {
+                source = binary32
+                  ? Intel.bitPattern(token, as: UInt32.self)
+                    .map(Float.init(bitPattern:))
+                  : Intel.bitPattern(token, as: UInt64.self)
+                    .map(Double.init(bitPattern:))
+              } else {
+                source = binary32 ? Float(token) : Double(token)
+              }
+              guard let source else {
+                error("Invalid binary operand")
+                return
+              }
+              actual = Decimal128(nearest: source, rounding: rounding, &flags)
+
+            case .convertFormat:
+              guard rounding == .toNearestOrEven else {
+                skipped += 1
+                return
+              }
+              checkFlags = false
+              actual = first == "bid128_to_binary32"
+                ? Float(nearest: x).bitPattern : Double(nearest: x).bitPattern
+
+            default:
+              actual =
+                evaluate(operation, (x, y, z), rounding: rounding, &flags)
+            }
             if actual == nil && [
               .logB,
               .compareQuiet,
@@ -337,6 +412,10 @@ struct DecimalCheck: ParsableCommand {
 
             let match: Bool
             switch actual {
+            case nil where operation == .convertFromDecimalCharacter:
+              match = expectedSyntaxError
+            case _ where expectedSyntaxError:
+              match = false
             case let value as Decimal128:
               let scalars = expected.unicodeScalars
               let leading = scalars.first
@@ -433,6 +512,12 @@ struct DecimalCheck: ParsableCommand {
                   && value.significandBitPattern == c
                   && value.sign == sign
               }
+            case let value as UInt32:
+              match = value == Intel.bitPattern(expected, as: UInt32.self)
+            case let value as UInt64:
+              match = value == Intel.bitPattern(expected, as: UInt64.self)
+            case let value as UInt128 where operation == .encodeDecimal:
+              match = value == Intel.bitPattern(expected)
             case let value as FloatingPointClassification:
               match = value == (
                 suite == "ibm"

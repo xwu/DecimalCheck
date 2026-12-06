@@ -341,12 +341,21 @@ struct Intel {
     9: .positiveInfinity,
   ]
 
-  static func bitPattern(_ token: String) -> UInt128? {
+  static func bitPattern<T: FixedWidthInteger & UnsignedInteger>(
+    _ token: String,
+    as: T.Type = UInt128.self
+  ) -> T? {
     guard let match = token.wholeMatch(
-      of: /\[([0-9a-fA-F]{16}),?([0-9a-fA-F]{16})\]/
+      of: /\[([0-9a-fA-F]+)(?:,([0-9a-fA-F]+))?\]/
         .matchingSemantics(.unicodeScalar)
     ) else { return nil }
-    return UInt128(match.1 + match.2, radix: 16)
+    if let low = match.2 {
+      guard T.bitWidth == 128, match.1.utf8.count == 16, low.utf8.count == 16
+      else { return nil }
+      return T(match.1 + low, radix: 16)
+    }
+    guard match.1.utf8.count == T.bitWidth / 4 else { return nil }
+    return T(match.1, radix: 16)
   }
 
   static func integer(
@@ -690,4 +699,3 @@ func evaluate(
     return x.hasSameQuantum(as: y)
   }
 }
-
