@@ -270,8 +270,12 @@ struct Intel {
     "bid128_from_uint64": .convertFromInt,
     "binary32_to_bid128": .convertFormat,
     "binary64_to_bid128": .convertFormat,
+    "binary80_to_bid128": .convertFormat,
+    "binary128_to_bid128": .convertFormat,
     "bid128_to_binary32": .convertFormat,
     "bid128_to_binary64": .convertFormat,
+    "bid128_to_binary80": .convertFormat,
+    "bid128_to_binary128": .convertFormat,
     "bid_to_dpd128": .encodeDecimal,
     "bid_dpd_to_bid128": .decodeDecimal,
     "bid128_copy": .copy,
@@ -400,6 +404,14 @@ struct Intel {
     }
     guard match.1.utf8.count == T.bitWidth / 4 else { return nil }
     return T(match.1, radix: 16)
+  }
+
+  static func binary80BitPattern(_ token: String) -> UInt128? {
+    // Some operands have six trailing zero bytes of padding.
+    guard let match = token.wholeMatch(
+      of: /\[([0-9a-fA-F]{20})(?:0{12})?\]/.matchingSemantics(.unicodeScalar)
+    ) else { return nil }
+    return UInt128(match.1, radix: 16)
   }
 
   static func integer(

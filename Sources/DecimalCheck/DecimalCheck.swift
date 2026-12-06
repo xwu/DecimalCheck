@@ -441,16 +441,32 @@ struct DecimalCheck: ParsableCommand {
 
             case .convertFormat where first.hasPrefix("binary"):
               let token = arguments[0]
-              let binary32 = first == "binary32_to_bid128"
+              let isPattern = token.unicodeScalars.first == "["
               let source: (any BinaryFloatingPoint)?
-              if token.unicodeScalars.first == "[" {
-                source = binary32
+              switch first {
+              case "binary32_to_bid128":
+                source = isPattern
                   ? Intel.bitPattern(token, as: UInt32.self)
-                    .map(Float.init(bitPattern:))
-                  : Intel.bitPattern(token, as: UInt64.self)
-                    .map(Double.init(bitPattern:))
-              } else {
-                source = binary32 ? Float(token) : Double(token)
+                      .map(Float.init(bitPattern:))
+                  : Float(token)
+              case "binary64_to_bid128":
+                source = isPattern
+                  ? Intel.bitPattern(token, as: UInt64.self)
+                      .map(Double.init(bitPattern:))
+                  : Double(token)
+              case "binary80_to_bid128":
+                source = Intel.binary80BitPattern(token)
+                  .map(MockFloat80.init(bitPattern:))
+                // Intel assigns values to unsupported x87 encodings.
+                if let source, !source.isCanonical {
+                  skipped += 1
+                  return
+                }
+              case "binary128_to_bid128":
+                source = Intel.bitPattern(token)
+                  .map(MockFloat128.init(bitPattern:))
+              default:
+                preconditionFailure("Unexpected binary format")
               }
               guard let source else {
                 error("Invalid binary operand")
@@ -464,8 +480,17 @@ struct DecimalCheck: ParsableCommand {
                 return
               }
               checkFlags = false
-              actual = first == "bid128_to_binary32"
-                ? Float(nearest: x).bitPattern : Double(nearest: x).bitPattern
+              switch first {
+              case "bid128_to_binary32":
+                actual = Float(nearest: x).bitPattern
+              case "bid128_to_binary64":
+                actual = Double(nearest: x).bitPattern
+              case "bid128_to_binary80":
+                actual = MockFloat80(nearest: x).bitPattern
+              case "bid128_to_binary128":
+                actual = MockFloat128(nearest: x).bitPattern
+              default: preconditionFailure("Unexpected binary format")
+              }
 
             default:
               actual =
@@ -587,8 +612,12 @@ struct DecimalCheck: ParsableCommand {
               match = value == Intel.bitPattern(expected, as: UInt32.self)
             case let value as UInt64:
               match = value == Intel.bitPattern(expected, as: UInt64.self)
-            case let value as UInt128 where operation == .encodeDecimal:
-              match = value == Intel.bitPattern(expected)
+            case let value as UInt128 where
+                operation == .convertFormat || operation == .encodeDecimal:
+              match =
+                value == (first == "bid128_to_binary80"
+                  ? Intel.binary80BitPattern(expected)
+                  : Intel.bitPattern(expected))
             case let value as FloatingPointClassification:
               match = value == (
                 suite == "ibm"
