@@ -397,7 +397,7 @@ struct DecimalCheck: ParsableCommand {
                   let payloads =
                     operands.lazy.filter(\.isNaN)
                       .map { $0.bitPattern & mask }
-                  match = payload == 0 || actualPayload == payload
+                  match = actualPayload == payload
                     || (payloads.contains(actualPayload)
                       && payloads.contains(payload))
                 }
@@ -440,13 +440,45 @@ struct DecimalCheck: ParsableCommand {
                   : Int(expected).flatMap { Intel.classifications[$0] })
             case let value as Bool:
               match = expected == (value ? "1" : "0")
+            case let value as Int8:
+              var parseFlags: DecimalFloatingPointStatusFlags = []
+              let decimal: Decimal128? =
+                switch (suite, expected.unicodeScalars.first) {
+                case ("ibm", "#"):
+                  IBM.bitPattern(expected)
+                    .map { Decimal128(decimalEncoding: $0) }
+                case ("intel", "["):
+                  Intel.bitPattern(expected)
+                    .map { Decimal128(binaryEncoding: $0) }
+                default:
+                  Decimal128(expected, &parseFlags)
+                }
+              match = parseFlags.isEmpty
+                && decimal.flatMap(Int8.init(exactly:)) == value
             case let value as Int:
-              // FIXME: Make sure Intel `bid128_logb` with decimal128 return
-              // is specifically handled.
-              match = Int128(value) == (
-                suite == "intel"
-                  ? Intel.integer(expected, width: 32)
-                  : Int128(expected))
+              if operation == .logB
+                && (suite == "ibm" || first == "bid128_logb")
+              {
+                var parseFlags: DecimalFloatingPointStatusFlags = []
+                let decimal: Decimal128? =
+                  switch (suite, expected.unicodeScalars.first) {
+                  case ("ibm", "#"):
+                    IBM.bitPattern(expected)
+                      .map { Decimal128(decimalEncoding: $0) }
+                  case ("intel", "["):
+                    Intel.bitPattern(expected)
+                      .map { Decimal128(binaryEncoding: $0) }
+                  default:
+                    Decimal128(expected, &parseFlags)
+                  }
+                match = parseFlags.isEmpty
+                  && decimal.flatMap(Int.init(exactly:)) == value
+              } else {
+                match =
+                  suite == "intel"
+                    ? Int128(value) == Intel.integer(expected, width: 32)
+                    : Int128(value) == Int128(expected)
+              }
             default:
               fatalError("Not implemented")
             }
