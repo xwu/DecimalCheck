@@ -6,6 +6,6 @@ DerivedData/
 .swiftpm/
 __pycache__/
 *.pyc
-/Corpus/cairo
-/Corpus/ibm
-/Corpus/intel
+/Corpus/*/*
+!/Corpus/*/LICENSE.upstream.txt
+!/Corpus/*/LICENSE.upstream.html

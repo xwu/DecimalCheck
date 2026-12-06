@@ -1,0 +1,88 @@
+{
+  "ibm": [
+    {
+      "name": "dectest.zip",
+      "urls": [
+        "https://speleotrove.com/decimal/dectest.zip"
+      ],
+      "sha256": "b70a224cd52e82b7a8150aedac5efa2d0cb3941696fd829bdbe674f9f65c3926",
+      "glob": "dq*.decTest",
+      "count": 42,
+      "members": {
+        "decQuad.decTest": "decQuad.decTest"
+      }
+    }
+  ],
+  "intel": [
+    {
+      "name": "IntelRDFPMathLib20U5.tar.gz",
+      "urls": [
+        "https://www.netlib.org/misc/intel/IntelRDFPMathLib20U5.tar.gz"
+      ],
+      "sha256": "85dafd70f0fe2a8da218ade4233fca9d3228b0b04cd6d8527f7499926be01037",
+      "members": {
+        "IntelRDFPMathLib20U5/TESTS/readtest.in": "readtest.in",
+        "IntelRDFPMathLib20U5/README": "README.library.upstream",
+        "IntelRDFPMathLib20U5/TESTS/README": "README.tests.upstream"
+      }
+    }
+  ],
+  "cairo": [
+    {
+      "name": "2011_04_d128_div.zip",
+      "urls": [
+        "https://web.archive.org/web/20160429142542/http://eece.cu.edu.eg/~hfahmy/arith_debug/2011_04_d128_div.zip",
+        "http://eece.cu.edu.eg/~hfahmy/arith_debug/2011_04_d128_div.zip"
+      ],
+      "sha256": "4894d8a126a3f69aa525101f780056a12739dcd33d3c51e5a2a7227dd7c2739a",
+      "glob": "2011_04_d128_div/2011_04_d128_div_*.txt",
+      "count": 15
+    },
+    {
+      "name": "2011_04_d128_sqrt.zip",
+      "urls": [
+        "http://eece.cu.edu.eg/~hfahmy/arith_debug/2011_04_d128_sqrt.zip"
+      ],
+      "sha256": "f346e56cc67bd87040c05aafdd49cc85ec3e7c6acacdbb3759c6cae5f0a0680d",
+      "glob": "2011_04_d128_sqrt/2011_04_d128_sqrt_*.txt",
+      "count": 12
+    },
+    {
+      "name": "2011_09_d128_add.zip",
+      "urls": [
+        "http://eece.cu.edu.eg/~hfahmy/arith_debug/2011_09_d128_add.zip"
+      ],
+      "sha256": "2b79370051e522c71f70ad79f43ca30ec933d6a610098c5f4b674174d40e0292",
+      "glob": "2011_09_d128_add/2011_09_d128_add_*.txt",
+      "count": 17
+    },
+    {
+      "name": "2011_09_d128_fma.zip",
+      "urls": [
+        "http://eece.cu.edu.eg/~hfahmy/arith_debug/2011_09_d128_fma.zip"
+      ],
+      "sha256": "193ec81676632bc8965e5473e5e7d5450a38452f656d0f13ce520654eb357ea0",
+      "glob": "2011_09_d128_fma/2011_09_d128_fma_*.txt",
+      "count": 36
+    },
+    {
+      "name": "2011_10_d128_mul.zip",
+      "urls": [
+        "http://eece.cu.edu.eg/~hfahmy/arith_debug/2011_10_d128_mul.zip"
+      ],
+      "sha256": "1aeaca71807507537ddcf5f7ff2282c0f4fe2ff7102b371af6f663f0b67c8e56",
+      "glob": "2011_10_d128_mul/2011_10_d128_mul_*.txt",
+      "count": 16
+    },
+    {
+      "name": "2011_11_d128_div.zip",
+      "urls": [
+        "https://web.archive.org/web/20160429145907/http://eece.cu.edu.eg/~hfahmy/arith_debug/2011_11_d128_div.zip",
+        "http://eece.cu.edu.eg/~hfahmy/arith_debug/2011_11_d128_div.zip"
+      ],
+      "sha256": "94db9540bbea43a72db55d291d44156dd2ebde116be5fcc4bd52749b97b3a516",
+      "glob": "2011_11_d128_div/2011_11_d128_div_*.txt",
+      "count": 14
+    }
+  ]
+}

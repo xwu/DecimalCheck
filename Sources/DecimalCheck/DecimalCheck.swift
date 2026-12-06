@@ -18,18 +18,16 @@ struct DecimalCheck: ParsableCommand {
       switch suite {
       case "cairo":
         let cairo = corpus.appending(path: "cairo")
-        guard let paths =
-          try? FileManager.default.subpathsOfDirectory(atPath: cairo.path)
-        else { continue }
+        let paths =
+          try FileManager.default.subpathsOfDirectory(atPath: cairo.path)
         files = paths.sorted()
             .filter { $0.hasSuffix(".txt") && $0.contains("_d128_") }
             .map { cairo.appending(path: $0) }
       case "ibm":
         let ibm = corpus.appending(path: "ibm")
-        guard let index = try? String(
+        let index = try String(
           contentsOf: ibm.appending(path: "decQuad.decTest"),
           encoding: .utf8)
-        else { continue }
         files =
           index.matches(of: /(?m)^dectest:[ \t]+(\w+)/.ignoresCase())
           .map { ibm.appending(path: "\($0.1).decTest") }
@@ -45,9 +43,7 @@ struct DecimalCheck: ParsableCommand {
       var skipped = 0
 
       for file in files {
-        guard let data =
-          try? Data(contentsOf: file, options: .mappedIfSafe)
-        else { continue }
+        let data = try Data(contentsOf: file, options: .mappedIfSafe)
         var context = [ // IBM file-level directives (default).
           "extended:": "1",
           "rounding:": "half_up",
@@ -183,10 +179,17 @@ struct DecimalCheck: ParsableCommand {
             let conditions = words.dropFirst(resultIdx + 1)
             if suite == "intel" {
               switch first {
-              case "bid128_lrint", "bid128_lround":
-                switch conditions.dropFirst().first {
-                case "longintsize=32": integerType = Int32.self
-                case "longintsize=64": integerType = Int64.self
+              case "bid128_lrint", "bid128_lround", "bid128_scalbln":
+                let size = conditions.dropFirst()
+                  .prefix { !$0.hasPrefix("--") }
+                  .first { $0.hasPrefix("longintsize=") }
+                switch size {
+                case "longintsize=32":
+                  integerType = Int32.self
+                case "longintsize=64":
+                  integerType = Int64.self
+                case nil where first == "bid128_scalbln":
+                  integerType = CLong.self
                 default:
                   error("Missing or unexpected 'intel' longintsize")
                   return
@@ -262,7 +265,7 @@ struct DecimalCheck: ParsableCommand {
               case .convertFormat:
                 first.hasPrefix("binary") ? 0 : 1
               case .scaleB:
-                1
+                suite == "ibm" ? arity : 1
               default:
                 arity
               }
@@ -283,6 +286,8 @@ struct DecimalCheck: ParsableCommand {
                 return
               }
             }
+            var inputFlags: DecimalFloatingPointStatusFlags = []
+            var exceedsPrecision = false
             let operands = decimalArguments.compactMap { token -> Decimal128? in
               switch (suite, token.unicodeScalars.first) {
               case ("ibm", "#"):
@@ -298,7 +303,18 @@ struct DecimalCheck: ParsableCommand {
               if token == "S" { return Decimal128.signalingNaN }
               // Intel always expects *inputs* rounded to nearest or even.
               let rounding_ = suite == "intel" ? .toNearestOrEven : rounding
-              if let value = Decimal128(token, rounding: rounding_) {
+              if let value =
+                Decimal128(token, rounding: rounding_, &inputFlags)
+              {
+                if suite == "ibm", value.isFinite, token.utf8.count > 34 {
+                  // Discarding trailing zeros can change the quantum without
+                  // raising inexact.
+                  let digits = token.unicodeScalars
+                    .prefix { $0 != "e" && $0 != "E" }
+                    .lazy.filter { ("0"..."9").contains($0) }
+                    .drop { $0 == "0" }
+                  if !digits.dropFirst(34).isEmpty { exceedsPrecision = true }
+                }
                 return value
               }
               // IBM and Intel write the payload as a decimal suffix.
@@ -321,13 +337,19 @@ struct DecimalCheck: ParsableCommand {
               return
             }
 
+            if suite == "ibm"
+              && (inputFlags.contains(.inexact) || exceedsPrecision)
+            {
+              skipped += 1
+              return
+            }
+
             var x: Decimal128 = operands.first ?? 0
             var y: Decimal128? = operands.count >= 2 ? operands[1] : nil
             let z: Decimal128? = operands.count == 3 ? operands[2] : nil
             switch operation {
             case .scaleB:
               if suite == "ibm" {
-                y = Decimal128(arguments[1], rounding: rounding)
                 guard
                   let y,
                   y.hasSameQuantum(as: 1),
@@ -337,11 +359,10 @@ struct DecimalCheck: ParsableCommand {
                   return
                 }
               } else if suite == "intel" {
-                let width = first == "bid128_scalbln" ? 64 : 32
-                let token = arguments[1]
+                let type = integerType ?? Int32.self
                 guard
-                  let n = Intel.integer(arguments[1], width: width),
-                  let exponent = Int(exactly: n)
+                  let n = Intel.integer(arguments[1], width: type.bitWidth),
+                  let exponent = type.init(exactly: n)
                 else {
                   skipped += 1
                   return
@@ -640,7 +661,11 @@ struct DecimalCheck: ParsableCommand {
             case let value as Bool:
               match = expected == (value ? "1" : "0")
             case let value as Int128:
-              guard let type = integerType, let n = Int128(expected) else {
+              guard
+                let type = integerType,
+                let n = Intel.integer(
+                  expected, width: type.bitWidth, isSigned: type.isSigned)
+              else {
                 match = false
                 break
               }
@@ -705,8 +730,11 @@ struct DecimalCheck: ParsableCommand {
                 } else {
                   "nil"
                 }
+              let status = checkFlags
+                ? "flags \(flags.rawValue) (expected \(expectedFlags.rawValue))"
+                : "flags not checked"
               report(
-                "\(file.lastPathComponent):\(line): \(text) | actual \(result), flags \(flags.rawValue) (expected \(expectedFlags.rawValue))")
+                "\(file.lastPathComponent):\(line): \(text) | actual \(result), \(status)")
             }
           }
 
@@ -714,6 +742,9 @@ struct DecimalCheck: ParsableCommand {
           start = end + 1
           line += 1
         }
+      }
+      guard passed + differences + errors + skipped > 0 else {
+        throw ValidationError("No '\(suite)' test cases in \(corpus.path)")
       }
       report("\(suite): \(passed) passed, \(differences) differences, \(errors) source errors, \(skipped) skipped")
       failed = failed || differences != 0 || errors != 0
