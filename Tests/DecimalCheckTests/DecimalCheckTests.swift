@@ -38,6 +38,30 @@ func check(
   #expect(error.url?.lastPathComponent == "missing.decTest")
 }
 
+@Test func `IBM directives are scoped to each file`() throws {
+  let context = """
+    precision: 34
+    maxexponent: 6144
+    minexponent: -6143
+    clamp: 1
+    """
+  let result = try check("ibm", [
+    "decQuad.decTest": "dectest: first\ndectest: second",
+    "first.decTest": """
+      \(context)
+      a tointegralx 1.5 -> 2 Inexact Rounded
+      rounding: floor
+      b tointegralx 1.5 -> 1 Inexact Rounded
+      """,
+    "second.decTest": """
+      \(context)
+      c tointegralx 1.5 -> 2 Inexact Rounded
+      """,
+  ])
+  #expect(!result.failed)
+  #expect(result.report == ["ibm: 3 passed, 0 mismatches, 0 source errors, 0 skipped"])
+}
+
 @Test func `empty suite`() {
   #expect(throws: (any Error).self) {
     try check("cairo", [:])
