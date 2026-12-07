@@ -100,34 +100,6 @@ enum StandardOperation {
   case sameQuantum
 }
 
-struct Cairo {
-  static let operations: [String: StandardOperation] = [
-    "d128+": .addition,
-    "d128-": .subtraction,
-    "d128*": .multiplication,
-    "d128/": .division,
-    "d128*+": .fusedMultiplyAdd,
-    "d128*-": .fusedMultiplySubtract,
-    "d128V": .squareRoot,
-  ]
-
-  static let rounding: [String: FloatingPointRoundingRule] = [
-    "=0": .toNearestOrEven,
-    "h>": .toNearestOrAwayFromZero,
-    "0": .towardZero,
-    "<": .down,
-    ">": .up,
-  ]
-
-  static let flags: [UInt8: DecimalFloatingPointStatusFlags] = [
-    UInt8(ascii: "i"): .invalid,
-    UInt8(ascii: "z"): .divisionByZero,
-    UInt8(ascii: "o"): .overflow,
-    UInt8(ascii: "u"): .underflow,
-    UInt8(ascii: "x"): .inexact,
-  ]
-}
-
 struct IBM {
   // IBM keywords are case-insensitive;
   // `toSci` rows exercise the input conversion.

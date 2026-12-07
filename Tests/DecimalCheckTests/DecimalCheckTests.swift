@@ -47,6 +47,25 @@ func check(
   }
 }
 
+@Test func `Cairo arithmetic rows`() throws {
+  let rows = [
+    "\u{feff}d128* =0 -0E-2 +1E0 -> -0E-2",
+    "d128* =0 -0E-2 +1E0 -> +0E-2",
+    "d128* =0 -0E-2 +1E0 -> -0E0",
+    "d128*- =0 +2E0 +3E0 +7E0 -> -1E0",
+    "d128V =0 S -> Q i",
+    "d128V =0 S -> Q",
+    "d128+ =0 Q +1E0 -> NaN",
+    "d128+ =0 NaN42 +1E0 -> NaN42",
+  ].joined(separator: "\r\n")
+  let result = try check("cairo", ["sample_d128_rows.txt": rows])
+  #expect(result.failed)
+  #expect(result.report.dropLast().map {
+    $0.split(separator: ":").dropFirst().first
+  } == ["2", "3", "6", "7", "8"])
+  #expect(result.report.last == "cairo: 3 passed, 4 mismatches, 1 source errors, 0 skipped")
+}
+
 @Test func `Intel results and flags`() throws {
   let result = try check("intel", ["readtest.in": """
     bid128_to_string 0 -0.00 -0.00 00
@@ -66,7 +85,7 @@ func check(
   #expect(result.report.contains {
     $0.hasPrefix("readtest.in:6:") && $0.contains("flags 0 (expected ")
   })
-  #expect(result.report.last == "intel: 1 passed, 4 differences, 0 source errors, 1 skipped")
+  #expect(result.report.last == "intel: 1 passed, 4 mismatches, 0 source errors, 1 skipped")
 }
 
 @Test func `Intel integer representations`() throws {
@@ -78,7 +97,7 @@ func check(
     bid128_scalbln 0 1 [ffffffffffffffff] 0.1 00 longintsize=64
     """])
   #expect(!result.failed)
-  #expect(result.report == ["intel: 5 passed, 0 differences, 0 source errors, 0 skipped"])
+  #expect(result.report == ["intel: 5 passed, 0 mismatches, 0 source errors, 0 skipped"])
 }
 
 @Test func `IBM operand precision`() throws {
@@ -98,5 +117,5 @@ func check(
       """,
   ])
   #expect(!result.failed)
-  #expect(result.report == ["ibm: 3 passed, 0 differences, 0 source errors, 3 skipped"])
+  #expect(result.report == ["ibm: 3 passed, 0 mismatches, 0 source errors, 3 skipped"])
 }
