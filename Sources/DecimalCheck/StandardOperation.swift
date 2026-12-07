@@ -282,10 +282,11 @@ func evaluate(
     guard let y else { return nil }
     return x.quantized(by: y, rounding: rule, &flags)
   case .quantum:
-    return x.quantum(&flags)
+    if x.isSignalingNaN { flags.insert(.invalid) }
+    return x.quantum
   case .quantumExponent:
     guard x.isFinite else { return nil }
-    return x.quantum(&flags).exponent
+    return x.quantum.exponent
   case .scaleB:
     guard let y_ = Int(exactly: y ?? .nan)
     else { return nil }

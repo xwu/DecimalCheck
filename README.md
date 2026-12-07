@@ -7,12 +7,14 @@ DecimalCheck checks DecimalAnnex’s `Decimal128` against a corpus sourced from:
 * Intel Decimal Floating-Point Math Library tests (version 2.0 Update 5)
 
 Run `Scripts/fetch.py` once to install the pinned corpus files under `Corpus/`.
-Before each run of the checker, update DecimalAnnex to the latest commit on its
-`main` branch. SwiftPM records that revision in `Package.resolved`.
+Before each run, resolve dependencies with a fresh scratch directory to use
+the latest commit on DecimalAnnex’s `main` branch.
 
 ```sh
 Scripts/fetch.py
-swift package update DecimalAnnex &&
+scratch=$(mktemp -d) &&
+  rm -f Package.resolved &&
+  swift package --scratch-path "$scratch" resolve &&
   swift run -c release DecimalCheck
 ```
 
@@ -20,7 +22,9 @@ To install and run just one suite, pass its name to `fetch.py` and `DecimalCheck
 
 ```sh
 Scripts/fetch.py --suite ibm
-swift package update DecimalAnnex &&
+scratch=$(mktemp -d) &&
+  rm -f Package.resolved &&
+  swift package --scratch-path "$scratch" resolve &&
   swift run -c release DecimalCheck --suite ibm
 ```
 

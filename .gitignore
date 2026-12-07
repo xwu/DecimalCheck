@@ -4,6 +4,7 @@
 xcuserdata/
 DerivedData/
 .swiftpm/
+Package.resolved
 __pycache__/
 *.pyc
 /Corpus/*/*
