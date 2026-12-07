@@ -160,6 +160,14 @@ struct Intel {
     9: .positiveInfinity,
   ]
 
+  static func binary80BitPattern(_ token: String) -> UInt128? {
+    // Some operands have six trailing zero bytes of padding.
+    guard let match = token.wholeMatch(
+      of: /\[([0-9a-fA-F]{20})(?:0{12})?\]/.matchingSemantics(.unicodeScalar)
+    ) else { return nil }
+    return UInt128(match.1, radix: 16)
+  }
+
   static func bitPattern<T: FixedWidthInteger & UnsignedInteger>(
     _ token: String,
     as: T.Type = UInt128.self
@@ -175,14 +183,6 @@ struct Intel {
     }
     guard match.1.utf8.count == T.bitWidth / 4 else { return nil }
     return T(match.1, radix: 16)
-  }
-
-  static func binary80BitPattern(_ token: String) -> UInt128? {
-    // Some operands have six trailing zero bytes of padding.
-    guard let match = token.wholeMatch(
-      of: /\[([0-9a-fA-F]{20})(?:0{12})?\]/.matchingSemantics(.unicodeScalar)
-    ) else { return nil }
-    return UInt128(match.1, radix: 16)
   }
 
   static func integer(
@@ -348,7 +348,7 @@ struct Intel {
         } else {
           // Intel reads decimal operands rounded to nearest or even.
           value =
-            Decimal128(token, rounding: .toNearestOrEven) ?? decimalNaN(token)
+            Decimal128(token, rounding: .toNearestOrEven) ?? nan(token)
         }
         guard let value else { return .sourceError("An operand was rejected") }
         operands.append(value)
@@ -446,10 +446,10 @@ struct Intel {
       }
     }
 
-    let match: Bool
+    let match_: Bool
     switch actual {
     case nil:
-      match = false
+      match_ = false
 
     case let value as Decimal128:
       let exactNaN = [
@@ -462,21 +462,21 @@ struct Intel {
       if expected.utf8.first == UInt8(ascii: "[") {
         let pattern = Self.bitPattern(expected)
         let bits = value.binaryEncoding
-        match = bits == pattern
+        match_ = bits == pattern
           || (value.isNaN && !exactNaN && (bits ^ (1 << 127)) == pattern)
       } else {
-        match = matchesDecimalText(
+        match_ = match(
           value, expected, operands: operands, exactNaN: exactNaN)
       }
 
     case let value as UInt32:
-      match = value == Self.bitPattern(expected, as: UInt32.self)
+      match_ = value == Self.bitPattern(expected, as: UInt32.self)
 
     case let value as UInt64:
-      match = value == Self.bitPattern(expected, as: UInt64.self)
+      match_ = value == Self.bitPattern(expected, as: UInt64.self)
 
     case let value as UInt128:
-      match =
+      match_ =
         value == (name == "bid128_to_binary80"
           ? Self.binary80BitPattern(expected)
           : Self.bitPattern(expected))
@@ -487,16 +487,16 @@ struct Intel {
         let n = Self.integer(
           expected, width: type.bitWidth, isSigned: type.isSigned)
       else {
-        match = false
+        match_ = false
         break
       }
       if !type.isSigned && n < 0 {
         // Sign-extend the result from the destination's width.
         let shift = Int128.bitWidth - type.bitWidth
         let signedValue = (value << shift) >> shift
-        match = n == signedValue
+        match_ = n == signedValue
       } else {
-        match = n == value
+        match_ = n == value
       }
 
     case let value as Int where name == "bid128_logb":
@@ -507,23 +507,24 @@ struct Intel {
         } else {
           Decimal128(expected, &parseFlags)
         }
-      match = parseFlags.isEmpty && decimal.flatMap(Int.init(exactly:)) == value
+      match_ =
+        parseFlags.isEmpty && decimal.flatMap(Int.init(exactly:)) == value
 
     case let value as Int:
       let width = name == "bid128_llquantexp" ? 64 : 32
-      match = Int128(value) == Self.integer(expected, width: width)
+      match_ = Int128(value) == Self.integer(expected, width: width)
 
     case let value as FloatingPointClassification:
-      match = value == Int(expected).flatMap { Self.classifications[$0] }
+      match_ = value == Int(expected).flatMap { Self.classifications[$0] }
 
     case let value as Bool:
-      match = expected == (value ? "1" : "0")
+      match_ = expected == (value ? "1" : "0")
 
     default:
       preconditionFailure("Unexpected result for an Intel operation")
     }
 
-    guard match && (!checksFlags || flags == expectedFlags) else {
+    guard match_ && (!checksFlags || flags == expectedFlags) else {
       return .mismatch(
         actual: actual,
         actualFlags: flags,

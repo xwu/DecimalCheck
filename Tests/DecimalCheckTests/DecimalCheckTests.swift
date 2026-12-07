@@ -59,7 +59,7 @@ func check(
       """,
   ])
   #expect(!result.failed)
-  #expect(result.report == ["ibm: 3 passed, 0 mismatches, 0 source errors, 0 skipped"])
+  #expect(result.report == ["ibm: 3 passed, 0 skipped, 0 source errors, 0 mismatches"])
 }
 
 @Test func `empty suite`() {
@@ -87,7 +87,7 @@ func check(
   #expect(result.report.dropLast().map {
     $0.split(separator: ":").dropFirst().first
   } == ["2", "3", "6", "7", "8"])
-  #expect(result.report.last == "cairo: 3 passed, 4 mismatches, 1 source errors, 0 skipped")
+  #expect(result.report.last == "cairo: 3 passed, 0 skipped, 1 source errors, 4 mismatches")
 }
 
 @Test func `Intel results and flags`() throws {
@@ -109,7 +109,7 @@ func check(
   #expect(result.report.contains {
     $0.hasPrefix("readtest.in:6:") && $0.contains("flags 0 (expected ")
   })
-  #expect(result.report.last == "intel: 1 passed, 4 mismatches, 0 source errors, 1 skipped")
+  #expect(result.report.last == "intel: 1 passed, 1 skipped, 0 source errors, 4 mismatches")
 }
 
 @Test func `Intel integer representations`() throws {
@@ -121,7 +121,7 @@ func check(
     bid128_scalbln 0 1 [ffffffffffffffff] 0.1 00 longintsize=64
     """])
   #expect(!result.failed)
-  #expect(result.report == ["intel: 5 passed, 0 mismatches, 0 source errors, 0 skipped"])
+  #expect(result.report == ["intel: 5 passed, 0 skipped, 0 source errors, 0 mismatches"])
 }
 
 @Test func `IBM operand precision`() throws {
@@ -141,5 +141,5 @@ func check(
       """,
   ])
   #expect(!result.failed)
-  #expect(result.report == ["ibm: 3 passed, 0 mismatches, 0 source errors, 3 skipped"])
+  #expect(result.report == ["ibm: 3 passed, 3 skipped, 0 source errors, 0 mismatches"])
 }

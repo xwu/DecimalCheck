@@ -27,6 +27,64 @@ struct Cairo {
     UInt8(ascii: "x"): .inexact,
   ]
 
+  // Cairo writes a finite decimal as a signed coefficient and a power of ten.
+  private func finiteParts(
+    _ token: String
+  ) -> (sign: FloatingPointSign, coefficient: Substring, exponent: Substring)? {
+    let codeUnits = token.utf8
+    let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
+    guard
+      let sign = codeUnits.first,
+      sign == UInt8(ascii: "+") || sign == UInt8(ascii: "-"),
+      let e = codeUnits.firstIndex(of: UInt8(ascii: "E"))
+    else { return nil }
+    let coefficient = codeUnits[..<e].dropFirst()
+    let exponent = codeUnits[e...].dropFirst()
+    let hasSign =
+      exponent.first == UInt8(ascii: "+") || exponent.first == UInt8(ascii: "-")
+    let magnitude = exponent.dropFirst(hasSign ? 1 : 0)
+    guard
+      !coefficient.isEmpty && coefficient.allSatisfy(digits.contains) &&
+      !magnitude.isEmpty && magnitude.allSatisfy(digits.contains)
+    else { return nil }
+    return (
+      sign == UInt8(ascii: "-") ? .minus : .plus,
+      token[coefficient.startIndex..<e], token[exponent.startIndex...])
+  }
+
+  private func decimal(
+    _ token: String,
+    rounding rule: FloatingPointRoundingRule
+  ) -> Decimal128? {
+    switch token {
+    case "Q": return .nan
+    case "S": return .signalingNaN
+    case "+Inf": return .infinity
+    case "-Inf": return -.infinity
+    default:
+      guard finiteParts(token) != nil else { return nil }
+      return Decimal128(token, rounding: rule)
+    }
+  }
+
+  private func match(_ value: Decimal128, _ expected: String) -> Bool {
+    guard value.isCanonical else { return false }
+    if value.isNaN {
+      return expected == "Q" && !value.isSignalingNaN
+    }
+    if value.isInfinite {
+      return expected == (value.sign == .minus ? "-Inf" : "+Inf")
+    }
+    guard
+      let parts = finiteParts(expected),
+      let exponent = Int(parts.exponent),
+      let coefficient = UInt128(parts.coefficient)
+    else { return false }
+    return value.sign == parts.sign
+      && Int(value.exponentBitPattern) - 6176 == exponent
+      && value.significandBitPattern == coefficient
+  }
+
   mutating func visit(_ text: String) -> Outcome? {
     let words = text.utf8
       .split { $0 == UInt8(ascii: " ") || (9...13).contains($0) }
@@ -74,68 +132,10 @@ struct Cairo {
     else {
       preconditionFailure("Cairo arithmetic must produce a Decimal128")
     }
-    guard matches(value, words[arrow + 1]), flags == expectedFlags else {
+    guard match(value, words[arrow + 1]), flags == expectedFlags else {
       return .mismatch(
         actual: value, actualFlags: flags, expectedFlags: expectedFlags)
     }
     return .passed
-  }
-
-  // Cairo writes a finite decimal as a signed coefficient and a power of ten.
-  private func finiteParts(
-    _ token: String
-  ) -> (sign: FloatingPointSign, coefficient: Substring, exponent: Substring)? {
-    let codeUnits = token.utf8
-    let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
-    guard
-      let sign = codeUnits.first,
-      sign == UInt8(ascii: "+") || sign == UInt8(ascii: "-"),
-      let e = codeUnits.firstIndex(of: UInt8(ascii: "E"))
-    else { return nil }
-    let coefficient = codeUnits[..<e].dropFirst()
-    let exponent = codeUnits[e...].dropFirst()
-    let hasSign =
-      exponent.first == UInt8(ascii: "+") || exponent.first == UInt8(ascii: "-")
-    let magnitude = exponent.dropFirst(hasSign ? 1 : 0)
-    guard
-      !coefficient.isEmpty && coefficient.allSatisfy(digits.contains) &&
-      !magnitude.isEmpty && magnitude.allSatisfy(digits.contains)
-    else { return nil }
-    return (
-      sign == UInt8(ascii: "-") ? .minus : .plus,
-      token[coefficient.startIndex..<e], token[exponent.startIndex...])
-  }
-
-  private func decimal(
-    _ token: String,
-    rounding rule: FloatingPointRoundingRule
-  ) -> Decimal128? {
-    switch token {
-    case "Q": return .nan
-    case "S": return .signalingNaN
-    case "+Inf": return .infinity
-    case "-Inf": return -.infinity
-    default:
-      guard finiteParts(token) != nil else { return nil }
-      return Decimal128(token, rounding: rule)
-    }
-  }
-
-  private func matches(_ value: Decimal128, _ expected: String) -> Bool {
-    guard value.isCanonical else { return false }
-    if value.isNaN {
-      return expected == "Q" && !value.isSignalingNaN
-    }
-    if value.isInfinite {
-      return expected == (value.sign == .minus ? "-Inf" : "+Inf")
-    }
-    guard
-      let parts = finiteParts(expected),
-      let exponent = Int(parts.exponent),
-      let coefficient = UInt128(parts.coefficient)
-    else { return false }
-    return value.sign == parts.sign
-      && Int(value.exponentBitPattern) - 6176 == exponent
-      && value.significandBitPattern == coefficient
   }
 }

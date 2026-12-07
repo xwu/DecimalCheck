@@ -112,6 +112,17 @@ struct IBM {
     return UInt128(match.1, radix: 16)
   }
 
+  private func decimal(
+    _ token: String,
+    rounding rule: FloatingPointRoundingRule,
+    _ flags: inout DecimalFloatingPointStatusFlags
+  ) -> Decimal128? {
+    if token.utf8.first == UInt8(ascii: "#") {
+      return Self.bitPattern(token).map { Decimal128(decimalEncoding: $0) }
+    }
+    return Decimal128(token, rounding: rule, &flags) ?? nan(token)
+  }
+
   mutating func visit(_ text: String) -> Outcome? {
     let words = text
       .matches(of: /'((?:[^']|'')*)'|"((?:[^"]|"")*)"|[^ \t]+/
@@ -248,69 +259,62 @@ struct IBM {
       actual = value
     }
 
-    let match: Bool
+    let match_: Bool
     switch actual {
     case nil:
-      match = expectedSyntaxError
+      match_ = expectedSyntaxError
 
     case _ where expectedSyntaxError:
-      match = false
+      match_ = false
 
     case let value as Decimal128:
       let exactNaN = [
         .copy, .abs, .negate, .copySign, .convertFromDecimalCharacter,
       ].contains(operation)
       if expected.utf8.first == UInt8(ascii: "#") {
+        guard value.isCanonical else {
+          match_ = false
+          break
+        }
         let pattern = Self.bitPattern(expected)
         let bits = value.decimalEncoding
-        match = bits == pattern
+        match_ = bits == pattern
           || (value.isNaN && !exactNaN && (bits ^ (1 << 127)) == pattern)
       } else {
-        match = matchesDecimalText(
+        match_ = match(
           value, expected, operands: operands, exactNaN: exactNaN)
       }
 
     case let value as UInt128 where operation == .encodeDecimal:
-      match = operands[0].isCanonical && value == Self.bitPattern(expected)
+      match_ = operands[0].isCanonical && value == Self.bitPattern(expected)
 
     case let value as Int8:
       var parseFlags: DecimalFloatingPointStatusFlags = []
       let d = decimal(expected, rounding: .toNearestOrEven, &parseFlags)
-      match = parseFlags.isEmpty && d.flatMap(Int8.init(exactly:)) == value
+      match_ = parseFlags.isEmpty && d.flatMap(Int8.init(exactly:)) == value
 
     case let value as Int:
       var parseFlags: DecimalFloatingPointStatusFlags = []
       let d = decimal(expected, rounding: .toNearestOrEven, &parseFlags)
-      match = parseFlags.isEmpty && d.flatMap(Int.init(exactly:)) == value
+      match_ = parseFlags.isEmpty && d.flatMap(Int.init(exactly:)) == value
 
     case let value as FloatingPointClassification:
-      match = value == Self.classifications[expected]
+      match_ = value == Self.classifications[expected]
 
     case let value as Bool:
-      match = expected == (value ? "1" : "0")
+      match_ = expected == (value ? "1" : "0")
 
     default:
       preconditionFailure("Unexpected result for an IBM operation")
     }
 
     let checksFlags = checkFlags(operation)
-    guard match && (!checksFlags || flags == expectedFlags) else {
+    guard match_ && (!checksFlags || flags == expectedFlags) else {
       return .mismatch(
         actual: actual,
         actualFlags: flags,
         expectedFlags: checksFlags ? expectedFlags : nil)
     }
     return .passed
-  }
-
-  private func decimal(
-    _ token: String,
-    rounding rule: FloatingPointRoundingRule,
-    _ flags: inout DecimalFloatingPointStatusFlags
-  ) -> Decimal128? {
-    if token.utf8.first == UInt8(ascii: "#") {
-      return Self.bitPattern(token).map { Decimal128(decimalEncoding: $0) }
-    }
-    return Decimal128(token, rounding: rule, &flags) ?? decimalNaN(token)
   }
 }
