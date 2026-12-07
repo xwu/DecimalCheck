@@ -6,19 +6,22 @@ DecimalCheck checks DecimalAnnex’s `Decimal128` against a corpus sourced from:
 * IBM General Decimal Arithmetic decQuad tests (version 2.62)
 * Intel Decimal Floating-Point Math Library tests (version 2.0 Update 5)
 
-For a full run, use the included Python script to fetch the pinned archives and
-install test files under `Corpus/`.
+Run `Scripts/fetch.py` once to install the pinned corpus files under `Corpus/`.
+Before each run of the checker, update DecimalAnnex to the latest commit on its
+`main` branch. SwiftPM records that revision in `Package.resolved`.
 
 ```sh
 Scripts/fetch.py
-swift run -c release --force-resolved-versions DecimalCheck
+swift package update DecimalAnnex &&
+  swift run -c release DecimalCheck
 ```
 
-To install and run just one suite, supply the same suite to both commands.
+To install and run just one suite, pass its name to `fetch.py` and `DecimalCheck`.
 
 ```sh
 Scripts/fetch.py --suite ibm
-swift run -c release --force-resolved-versions DecimalCheck --suite ibm
+swift package update DecimalAnnex &&
+  swift run -c release DecimalCheck --suite ibm
 ```
 
 The [corpus sources](Scripts/corpus_sources.json) manifest lists the file names,
@@ -28,5 +31,6 @@ To use a custom directory to store and use downloaded test suites, pass
 `--destination /path/to/corpus` to `fetch.py` and `/path/to/corpus` as a
 positional argument to `DecimalCheck`.
 
-Any difference or source error gives the checker a failing exit status;
-an unreadable test file or a requested suite with no test cases also fails.
+The checker exits unsuccessfully if it finds a mismatch, cannot read a required
+file, or finds no test cases in a requested suite. Source errors and skipped
+cases count toward the total number of cases but do not cause failure.
