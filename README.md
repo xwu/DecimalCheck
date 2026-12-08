@@ -38,3 +38,23 @@ positional argument to `DecimalCheck`.
 The checker exits unsuccessfully if it finds a mismatch, cannot read a required
 file, or finds no test cases in a requested suite. Source errors and skipped
 cases count toward the total number of cases but do not cause failure.
+
+## Expected mismatches
+
+* The Cairo University test suite has zero (0) expected mismatches.
+
+* The **IBM** test suite has 27 expected mismatches. The affected `toSci` and
+  `apply` test cases give decimal128 NaN payloads using bare suffixes (e.g.:
+  `NaN123`), which are rejected by DecimalAnnex’s string initializer that
+  expects parenthesized payloads (e.g.: `NaN(123)`).
+
+* The **Intel** test suite has 83 expected mismatches. Of these, 69 involve
+  NaN payloads in conversions between decimal and binary floating-point formats,
+  11 are `from_string` test cases with inputs rejected by DecimalAnnex, and
+  3 involve NaN payloads or status flags in `quantum`.
+
+These expected mismatches don’t arise from deficiencies in DecimalAnnex’s
+specification conformance and represent deliberate implementation choices.
+
+The report also lists 3 malformed Cairo rows and 18 Intel `nextup` or `nextdown`
+rows with an extra operand as source errors.
