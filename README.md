@@ -31,7 +31,7 @@ scratch=$(mktemp -d) &&
 The [corpus sources](Scripts/corpus_sources.json) manifest lists the file names,
 download URLs, and SHA-256 digests for each test suite. If a mirror is
 unavailable, pass `--archive-dir /path/to/archives` to use local copies.
-To use a custom directory to store and use downloaded test suites, pass
+To use a custom directory for downloaded test suites, pass
 `--destination /path/to/corpus` to `fetch.py` and `/path/to/corpus` as a
 positional argument to `DecimalCheck`.
 
@@ -43,12 +43,12 @@ cases count toward the total number of cases but do not cause failure.
 
 * The Cairo University test suite has zero (0) expected mismatches.
 
-* The **IBM** test suite has 27 expected mismatches. The affected `toSci` and
+* The IBM test suite has 27 expected mismatches. The affected `toSci` and
   `apply` test cases give decimal128 NaN payloads using bare suffixes (e.g.:
   `NaN123`), which are rejected by DecimalAnnex’s string initializer that
   expects parenthesized payloads (e.g.: `NaN(123)`).
 
-* The **Intel** test suite has 83 expected mismatches. Of these, 69 involve
+* The Intel test suite has 83 expected mismatches. Of these, 69 involve
   NaN payloads in conversions between decimal and binary floating-point formats,
   11 are `from_string` test cases with inputs rejected by DecimalAnnex, and
   3 involve NaN payloads or status flags in `quantum`.
