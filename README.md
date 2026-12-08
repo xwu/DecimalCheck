@@ -44,9 +44,9 @@ cases count toward the total number of cases but do not cause failure.
 * The Cairo University test suite has zero (0) expected mismatches.
 
 * The IBM test suite has 27 expected mismatches. The affected `toSci` and
-  `apply` test cases give decimal128 NaN payloads using bare suffixes (e.g.:
-  `NaN123`), which are rejected by DecimalAnnex’s string initializer that
-  expects parenthesized payloads (e.g.: `NaN(123)`).
+  `apply` test cases give decimal128 NaN payloads using bare suffixes such as
+  `NaN123`, which are rejected by DecimalAnnex’s string initializer that
+  expects parenthesized payloads such as `NaN(123)`.
 
 * The Intel test suite has 83 expected mismatches. Of these, 69 involve
   NaN payloads in conversions between decimal and binary floating-point formats,
