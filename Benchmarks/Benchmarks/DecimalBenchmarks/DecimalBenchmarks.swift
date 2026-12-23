@@ -163,6 +163,7 @@ let benchmarks: @Sendable () -> Void = {
 
   let everyday = Pool(seed: everydaySeed, everydayText)
   let wide = Pool(seed: wideSeed, wideText)
+  let cent = Decimal128("0.01")!
 
   // The cost of the loop and of passing an operand to `blackHole` alone.
   Benchmark("Loop overhead", configuration: configuration) { benchmark in
@@ -183,6 +184,15 @@ let benchmarks: @Sendable () -> Void = {
     let representable = Pool(seed: seed, make) { Decimal(exactly: $0) != nil }
     let foundationA = representable.a.map { Decimal(exactly: $0)! }
     let foundationB = representable.b.map { Decimal(exactly: $0)! }
+    // Keep values whose integer parts fit in Int and, for conversion from
+    // Double, values that convert to a finite, nonzero Double.
+    let integerOperands = Pool(seed: seed, make) {
+      Int(exactly: $0.rounded(.towardZero)) != nil
+    }.a
+    let doubles = Pool(seed: seed, make) {
+      let value = Double(nearest: $0)
+      return value.isFinite && !value.isZero
+    }.a.map { Double(nearest: $0) }
 
     // The operations in DecimalAnnex's README tables.
     Benchmark("Add\(suffix)", configuration: configuration) { benchmark in
@@ -270,15 +280,108 @@ let benchmarks: @Sendable () -> Void = {
       let a = pool.a
       measure(benchmark) { i in blackHole(a[i].description) }
     }
+
+    // Other arithmetic, comparisons, and properties.
+    Benchmark(
+      "Truncating remainder\(suffix)", configuration: configuration
+    ) { benchmark in
+      let (a, b) = (pool.a, pool.b)
+      measure(benchmark) { i in
+        blackHole(a[i].truncatingRemainder(dividingBy: b[i]))
+      }
+    }
+    Benchmark(
+      "Round to integer, ties even\(suffix)", configuration: configuration
+    ) { benchmark in
+      let a = pool.a
+      measure(benchmark) { i in blackHole(a[i].rounded(.toNearestOrEven)) }
+    }
+    Benchmark(
+      "Round to integer, toward zero\(suffix)", configuration: configuration
+    ) { benchmark in
+      let a = pool.a
+      measure(benchmark) { i in blackHole(a[i].rounded(.towardZero)) }
+    }
+    Benchmark("Quantize to 0.01\(suffix)", configuration: configuration) {
+      benchmark in
+      let a = pool.a
+      measure(benchmark) { i in blackHole(a[i].quantized(by: cent)) }
+    }
+    Benchmark("Scale by 10^2\(suffix)", configuration: configuration) {
+      benchmark in
+      let a = pool.a
+      measure(benchmark) { i in
+        blackHole(Decimal128(sign: .plus, exponent: 2, significand: a[i]))
+      }
+    }
+    Benchmark("Next up\(suffix)", configuration: configuration) { benchmark in
+      let a = pool.a
+      measure(benchmark) { i in blackHole(a[i].nextUp) }
+    }
+    Benchmark("Equal\(suffix)", configuration: configuration) { benchmark in
+      let (a, b) = (pool.a, pool.b)
+      measure(benchmark) { i in blackHole(a[i] == b[i]) }
+    }
+    Benchmark("Less than\(suffix)", configuration: configuration) { benchmark in
+      let (a, b) = (pool.a, pool.b)
+      measure(benchmark) { i in blackHole(a[i] < b[i]) }
+    }
+    Benchmark("Total order\(suffix)", configuration: configuration) {
+      benchmark in
+      let (a, b) = (pool.a, pool.b)
+      measure(benchmark) { i in
+        blackHole(a[i].isTotallyOrdered(belowOrEqualTo: b[i]))
+      }
+    }
+    Benchmark("Same quantum\(suffix)", configuration: configuration) {
+      benchmark in
+      let (a, b) = (pool.a, pool.b)
+      measure(benchmark) { i in blackHole(a[i].hasSameQuantum(as: b[i])) }
+    }
+    Benchmark("Classify\(suffix)", configuration: configuration) { benchmark in
+      let a = pool.a
+      measure(benchmark) { i in blackHole(a[i].floatingPointClass) }
+    }
+    Benchmark("Exponent\(suffix)", configuration: configuration) { benchmark in
+      let a = pool.a
+      measure(benchmark) { i in blackHole(a[i].exponent) }
+    }
+    Benchmark("Hash\(suffix)", configuration: configuration) { benchmark in
+      let a = pool.a
+      measure(benchmark) { i in
+        var hasher = Hasher()
+        a[i].hash(into: &hasher)
+        blackHole(hasher.finalize())
+      }
+    }
+
+    // Conversion to and from other numeric types.
+    Benchmark("Convert decimal to Int\(suffix)", configuration: configuration) {
+      benchmark in
+      measure(benchmark) { i in blackHole(Int(integerOperands[i])) }
+    }
+    Benchmark(
+      "Convert decimal to Double\(suffix)", configuration: configuration
+    ) { benchmark in
+      let a = pool.a
+      measure(benchmark) { i in blackHole(Double(nearest: a[i])) }
+    }
+    Benchmark(
+      "Convert Double to decimal, shortest\(suffix)", configuration: configuration
+    ) { benchmark in
+      measure(benchmark) { i in blackHole(Decimal128(shortest: doubles[i])) }
+    }
+    Benchmark(
+      "Convert Double to decimal, nearest\(suffix)", configuration: configuration
+    ) { benchmark in
+      measure(benchmark) { i in blackHole(Decimal128(nearest: doubles[i])) }
+    }
   }
 
   // Other operations, over the everyday pool.
   let text = everyday.a.map(\.description)
   let foundation = everyday.a.map(Decimal.init)
   let products = zip(everyday.a, everyday.b).map { $0 * $1 }
-  let cent = Decimal128("0.01")!
-  let integers = everyday.a.map { Int($0) }
-  let doubles = everyday.a.map { Double(nearest: $0) }
 
   Benchmark(
     "Foundation convert text to decimal", configuration: configuration
@@ -290,47 +393,67 @@ let benchmarks: @Sendable () -> Void = {
   ) { benchmark in
     measure(benchmark) { i in blackHole(foundation[i].description) }
   }
-  Benchmark("Equal", configuration: configuration) { benchmark in
-    let (a, b) = (everyday.a, everyday.b)
-    measure(benchmark) { i in blackHole(a[i] == b[i]) }
-  }
-  Benchmark("Less than", configuration: configuration) { benchmark in
-    let (a, b) = (everyday.a, everyday.b)
-    measure(benchmark) { i in blackHole(a[i] < b[i]) }
-  }
   Benchmark(
     "Quantize product to 0.01", configuration: configuration
   ) { benchmark in
     measure(benchmark) { i in blackHole(products[i].quantized(by: cent)) }
   }
-  Benchmark(
-    "Truncating remainder", configuration: configuration
-  ) { benchmark in
-    let (a, b) = (everyday.a, everyday.b)
+
+  // Same-quantum operands, signed amounts in cents.
+  let cents = Pool(
+    seed: everydaySeed,
+    { rng in
+      let coefficient = Int.random(in: centsCoefficients, using: &rng)
+      return sign(&rng) + String(coefficient) + "E-2"
+    })
+  Benchmark("Add (same quantum)", configuration: configuration) { benchmark in
+    let (a, b) = (cents.a, cents.b)
+    measure(benchmark) { i in blackHole(a[i] + b[i]) }
+  }
+  Benchmark("Subtract (same quantum)", configuration: configuration) {
+    benchmark in
+    let (a, b) = (cents.a, cents.b)
+    measure(benchmark) { i in blackHole(a[i] - b[i]) }
+  }
+  Benchmark("Equal (same quantum)", configuration: configuration) { benchmark in
+    let (a, b) = (cents.a, cents.b)
+    measure(benchmark) { i in blackHole(a[i] == b[i]) }
+  }
+  Benchmark("Less than (same quantum)", configuration: configuration) {
+    benchmark in
+    let (a, b) = (cents.a, cents.b)
+    measure(benchmark) { i in blackHole(a[i] < b[i]) }
+  }
+  Benchmark("Total order (same quantum)", configuration: configuration) {
+    benchmark in
+    let (a, b) = (cents.a, cents.b)
     measure(benchmark) { i in
-      blackHole(a[i].truncatingRemainder(dividingBy: b[i]))
+      blackHole(a[i].isTotallyOrdered(belowOrEqualTo: b[i]))
     }
   }
-  Benchmark(
-    "Convert decimal to Int", configuration: configuration
-  ) { benchmark in
-    let a = everyday.a
-    measure(benchmark) { i in blackHole(Int(a[i])) }
+
+  // Conversion from integers.
+  var integerRNG = SplitMix64(state: everydaySeed)
+  let integers = (0..<poolSize).map { _ in
+    Int64.random(in: .min ... .max, using: &integerRNG)
   }
   Benchmark(
-    "Convert Int to decimal", configuration: configuration
+    "Convert Int64 to decimal (full range)", configuration: configuration
   ) { benchmark in
     measure(benchmark) { i in blackHole(Decimal128(integers[i])) }
   }
+  let wideIntegers = wide.a.map(\.significandBitPattern)
   Benchmark(
-    "Convert decimal to Double", configuration: configuration
+    "Convert UInt128 to decimal (17–34 digits)", configuration: configuration
   ) { benchmark in
-    let a = everyday.a
-    measure(benchmark) { i in blackHole(Double(nearest: a[i])) }
+    measure(benchmark) { i in blackHole(Decimal128(wideIntegers[i])) }
+  }
+  let fullWidthIntegers = (0..<poolSize).map { _ in
+    UInt128.random(in: .min ... .max, using: &integerRNG)
   }
   Benchmark(
-    "Convert Double to decimal, shortest", configuration: configuration
+    "Convert UInt128 to decimal (full range)", configuration: configuration
   ) { benchmark in
-    measure(benchmark) { i in blackHole(Decimal128(shortest: doubles[i])) }
+    measure(benchmark) { i in blackHole(Decimal128(fullWidthIntegers[i])) }
   }
 }

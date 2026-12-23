@@ -109,6 +109,22 @@ The `Foundation.Decimal` rows use pools drawn the same way but keeping only
 values that `Decimal(exactly:)` accepts, because Foundation can’t represent
 much of the wide pool’s 1/64 tail.
 
+Conversion to `Int` keeps only operands whose integer parts fit in `Int`;
+conversion from `Double` uses finite, nonzero doubles converted from the
+corresponding decimal pool. Both pools are replenished to 65,536 values.
+
+Additional workloads use the following operands:
+
+* Same-quantum arithmetic and comparisons use signed amounts in cents,
+  independently shuffled as in the other pools.
+* Integer inputs are drawn uniformly over the full `Int64` and `UInt128`
+  ranges, or taken from the significands of the wide pool for 17–34-digit
+  `UInt128` values.
+
+The quantize benchmarks use the everyday and wide operands directly, as well
+as the precomputed products of everyday operands, with a target quantum of
+0.01 in each case.
+
 ## Reading the results
 
 Each benchmark iteration processes the next 4,096 operands of the pool, so the
@@ -128,6 +144,8 @@ Measured on an Apple M5 Max with macOS 27.3, Swift 6.4.4, and DecimalAnnex
 `bb4fad6` on 2026-12-22, as described under [Running](#running). Each time is
 the median of three runs’ p50 nanoseconds per operation. `Foundation.Decimal`
 is considerably faster on macOS 27 than on earlier releases.
+These results predate the additional workloads; the Int-to-decimal benchmark
+below used integers converted from the everyday pool.
 
 | ns/op (p50) | Everyday | Wide | Foundation,<br>everyday | Foundation,<br>wide |
 |:---|---:|---:|---:|---:|
