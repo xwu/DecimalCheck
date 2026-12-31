@@ -74,6 +74,23 @@ python3 Scripts/summarize.py "$results/before" "$results/after"
 When done, run `swift package unedit DecimalAnnex` to return to DecimalAnnex’s
 `main` branch.
 
+### Library evolution
+
+In a binary framework, `DecimalCore` is built with library evolution enabled.
+Clients then can’t read its lookup tables directly: a table used in inlinable
+code is copied whole for each entry read, which a normal build doesn’t show.
+
+To benchmark that mode, edit DecimalAnnex as above, and add this to the
+`swiftSettings` of the `DecimalCore` target in the local checkout:
+
+```swift
+.unsafeFlags(["-enable-library-evolution"]),
+```
+
+Don’t pass the flag to the whole build, as not all dependencies compile with it.
+Then compare the summary with that of a normal build; instructions per
+operation should be about the same.
+
 ## Operands
 
 The operands follow the description under the benchmark tables in
