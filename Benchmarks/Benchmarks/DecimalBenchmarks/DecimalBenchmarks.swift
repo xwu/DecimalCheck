@@ -217,6 +217,20 @@ let benchmarks: @Sendable () -> Void = {
       let (a, b, c) = (pool.a, pool.b, pool.c)
       measure(benchmark) { i in blackHole(c[i].addingProduct(a[i], b[i])) }
     }
+    // Each iteration sums one batch, so that the total grows as in use.
+    Benchmark("Sum\(suffix)", configuration: configuration) { benchmark in
+      let a = pool.a
+      var sum = Decimal128.zero
+      measure(benchmark) { i in sum += a[i] }
+      blackHole(sum)
+    }
+    Benchmark("Sum of products\(suffix)", configuration: configuration) {
+      benchmark in
+      let (a, b) = (pool.a, pool.b)
+      var sum = Decimal128.zero
+      measure(benchmark) { i in sum.addProduct(a[i], b[i]) }
+      blackHole(sum)
+    }
     Benchmark("Square root\(suffix)", configuration: configuration) {
       benchmark in
       measure(benchmark) { i in blackHole(magnitudes[i].squareRoot()) }
@@ -245,6 +259,13 @@ let benchmarks: @Sendable () -> Void = {
       benchmark in
       let (a, b) = (foundationA, foundationB)
       measure(benchmark) { i in blackHole(a[i] - b[i]) }
+    }
+    Benchmark("Foundation sum\(suffix)", configuration: configuration) {
+      benchmark in
+      let a = foundationA
+      var sum = Decimal()
+      measure(benchmark) { i in sum += a[i] }
+      blackHole(sum)
     }
     Benchmark("Foundation multiply\(suffix)", configuration: configuration) {
       benchmark in
