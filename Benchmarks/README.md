@@ -80,7 +80,8 @@ The operands follow the description under the benchmark tables in
 [DecimalAnnex’s README](https://github.com/xwu/DecimalAnnex#readme).
 Each pool has 65,536 signed values `a`; `b` and `c` are independently shuffled
 copies of `a`. Binary operations use `a` and `b`, fused multiply-add computes
-`a * b + c`, and square root uses the magnitude of `a`.
+`a * b + c`, and square root uses the magnitude of `a`. The sums add one batch
+of `a`, or of the products `a * b`, to a total that starts at zero.
 
 * *Everyday* operands are amounts in cents (50%), whole numbers (25%), and
   fractions of magnitude less than one with 2–8 decimal places (25%).
@@ -145,7 +146,8 @@ Measured on an Apple M5 Max with macOS 27.3, Swift 6.4.4, and DecimalAnnex
 the median of three runs’ p50 nanoseconds per operation. `Foundation.Decimal`
 is considerably faster on macOS 27 than on earlier releases.
 These results predate the additional workloads; the Int-to-decimal benchmark
-below used integers converted from the everyday pool.
+below used integers converted from the everyday pool. The sums were measured
+the same way on 2026-12-31, with DecimalAnnex `1c49c39`.
 
 | ns/op (p50) | Everyday | Wide | Foundation,<br>everyday | Foundation,<br>wide |
 |:---|---:|---:|---:|---:|
@@ -154,6 +156,8 @@ below used integers converted from the everyday pool.
 | Multiply | 1.7 | 10.2 | 81.5 | 363.7 |
 | Divide | 7.4 | 15.0 | 286.2 | 392.0 |
 | Fused multiply-add | 2.8 | 30.6 | — | — |
+| Sum | 7.0 | 5.6 | 115.9 | 96.8 |
+| Sum of products | 18.2 | 15.2 | — | — |
 | Square root | 19.5 | 22.0 | — | — |
 | IEEE remainder | 2.5 | 15.1 | — | — |
 | Round to integer, ties away | 1.6 | 4.1 | 61.0 | 201.0 |

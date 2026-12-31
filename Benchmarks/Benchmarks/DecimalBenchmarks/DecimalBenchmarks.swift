@@ -260,6 +260,13 @@ let benchmarks: @Sendable () -> Void = {
       let (a, b) = (foundationA, foundationB)
       measure(benchmark) { i in blackHole(a[i] - b[i]) }
     }
+    Benchmark("Foundation sum\(suffix)", configuration: configuration) {
+      benchmark in
+      let a = foundationA
+      var sum = Decimal()
+      measure(benchmark) { i in sum += a[i] }
+      blackHole(sum)
+    }
     Benchmark("Foundation multiply\(suffix)", configuration: configuration) {
       benchmark in
       let (a, b) = (foundationA, foundationB)
